@@ -1,6 +1,6 @@
 # Platform_Core
 
-Shared foundation for the [AI Interviewer](https://github.com/MNEMOS-PREP)
+Shared foundation for the [AI Interviewer](https://github.com/WePrepare)
 platform. Every module repo depends on this — one definition of what a sourced
 fact looks like, how the database is wired, and what happens when an upstream
 module isn't running.
@@ -23,7 +23,7 @@ surprise breakage on a Tuesday.
 ```json
 {
   "dependencies": {
-    "@ai/core": "github:MNEMOS-PREP/Platform_Core#v0.1.0"
+    "@ai/core": "github:WePrepare/Platform_Core#v0.1.0"
   }
 }
 ```
@@ -31,7 +31,7 @@ surprise breakage on a Tuesday.
 **Backend**
 
 ```bash
-pip install "ai-core @ git+https://github.com/MNEMOS-PREP/Platform_Core@v0.1.0#subdirectory=python"
+pip install "ai-core @ git+https://github.com/WePrepare/Platform_Core@v0.1.0#subdirectory=python"
 ```
 
 Upgrading is deliberate: bump the tag, run your module's tests, commit the
