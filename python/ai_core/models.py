@@ -64,7 +64,7 @@ __all__ = [
 #: User-Agent is answered with **HTTP 403, body `error code: 1010`** — a browser
 #: -signature ban that reads exactly like a rejected API key. Two separate
 #: modules have now lost time to it. Send this on every request.
-USER_AGENT = "AI-Interviewer/1.0 (+https://github.com/MNEMOS-PREP)"
+USER_AGENT = "AI-Interviewer/1.0 (+https://github.com/WePrepare)"
 
 #: What kind of work a call is. A module picks one of these; it does not pick a
 #: model. The names are the master plan's tiers (§47.1), plus `writing`

@@ -15,7 +15,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MNEMOS-PREP/Platform_Core.git"
+    "url": "git+https://github.com/WePrepare/Platform_Core.git"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
