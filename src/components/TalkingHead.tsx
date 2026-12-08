@@ -27,7 +27,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { faceDriver, type Expression, type HeadPose } from "../voice/face";
+import { faceDriver, type Expression, type Gaze, type HeadPose } from "../voice/face";
 import { officeBackdropImage, useOfficeBackdrop } from "./officeBackdrop";
 
 export interface TalkingHeadProps {
@@ -45,6 +45,9 @@ export interface TalkingHeadProps {
   /** This person is working out what to say (v0.29.0): the head glances
    *  down and aside until they speak. */
   thinking?: boolean;
+  /** Where this person looks, read every frame (v0.44.0): a colleague across
+   *  the table, say. Null, or not given, they face the student. */
+  gaze?: () => Gaze | null;
   /** Shown until the head is ready, and instead of it if it cannot be: the
    *  interviewer's photo (`InterviewerPhoto` with `fill`). */
   fallback: ReactNode;
@@ -166,6 +169,7 @@ export function TalkingHead({
   expression,
   listening = false,
   thinking = false,
+  gaze,
   fallback,
   className = "",
   label = true,
@@ -182,10 +186,12 @@ export function TalkingHead({
   const listeningRef = useRef(listening);
   const thinkingRef = useRef(thinking);
   const expressionRef = useRef(expression);
+  const gazeRef = useRef(gaze);
   speakingRef.current = speaking;
   listeningRef.current = listening;
   thinkingRef.current = thinking;
   expressionRef.current = expression;
+  gazeRef.current = gaze;
 
   useEffect(() => {
     const element = holder.current;
@@ -234,6 +240,7 @@ export function TalkingHead({
               speakingRef.current ? expressionRef.current() : null,
               listeningRef.current,
               thinkingRef.current,
+              gazeRef.current?.() ?? null,
             ),
           getNeckPose: (): HeadPose | null => face.pose(),
           // The tile's colour: the holder itself is transparent.

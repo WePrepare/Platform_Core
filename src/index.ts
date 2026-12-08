@@ -169,7 +169,7 @@ export {
 } from "./voice/server";
 // v0.27.0: the interviewer's face, lip-synced to the voice's own audio.
 export { FACE_LOOKAHEAD_S, jawOnly, weightsAt } from "./voice/face";
-export type { Expression, FaceFrames } from "./voice/face";
+export type { Expression, FaceFrames, Gaze } from "./voice/face";
 export { useInterviewerFaces } from "./voice/useInterviewerFaces";
 export { TalkingHead } from "./components/TalkingHead";
 // v0.39.0: which room each interviewer sits in, chosen per interview.

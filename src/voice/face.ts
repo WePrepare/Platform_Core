@@ -206,6 +206,20 @@ export function headPose(
   };
 }
 
+/** Where a face is told to look (v0.44.0): `x` -1 to 1 toward the screen's
+ *  right, `y` -1 to 1 downward, 0 0 straight at the student. */
+export interface Gaze {
+  x: number;
+  y: number;
+}
+
+/** The furthest the head turns and tips to follow a gaze, in degrees. The eyes
+ *  alone look wrong past about fifteen, so the head goes most of the way. */
+const GAZE_TURN = 14;
+const GAZE_TIP = 6;
+
+const unit = (v: number) => Math.max(-1, Math.min(1, v));
+
 /** Eases `value` toward `target` over `tau` seconds. */
 function toward(value: number, target: number, dt: number, tau: number): number {
   return value + (target - value) * (1 - Math.exp(-dt / tau));
@@ -229,8 +243,16 @@ export function faceDriver(seed: string) {
   let listening = 0;
   let thinking = 0;
   let pose: HeadPose | null = null;
+  const eyes = { x: 0, y: 0 };
+  const turn = { x: 0, y: 0 };
   return {
-    frame(now: number, speech: Expression | null, isListening: boolean, isThinking = false): Expression {
+    frame(
+      now: number,
+      speech: Expression | null,
+      isListening: boolean,
+      isThinking = false,
+      gaze: Gaze | null = null,
+    ): Expression {
       began ??= now;
       const seconds = now - began;
       const dt = Math.min(0.25, Math.max(0, seconds - last));
@@ -244,17 +266,39 @@ export function faceDriver(seed: string) {
       listening = toward(listening, isListening && !speech ? 1 : 0, dt, 0.5);
       thinking = toward(thinking, isThinking && !speech ? 1 : 0, dt, isThinking && !speech ? 0.6 : 0.3);
       pose = headPose(seconds, open, usual, speaking, listening, phase, thinking);
+      // A directed gaze: the eyes lead, the head follows.
+      for (const axis of ["x", "y"] as const) {
+        const target = unit(gaze?.[axis] ?? 0);
+        eyes[axis] = toward(eyes[axis], target, dt, 0.08);
+        turn[axis] = toward(turn[axis], target, dt, 0.35);
+        if (target === 0 && Math.abs(eyes[axis]) < 0.001) eyes[axis] = 0;
+        if (target === 0 && Math.abs(turn[axis]) < 0.001) turn[axis] = 0;
+      }
+      if (turn.x !== 0 || turn.y !== 0) {
+        const [x, y, z] = pose?.head ?? [0, 0, 0];
+        pose = { head: [x + turn.y * GAZE_TIP * DEGREE, y + turn.x * GAZE_TURN * DEGREE, z] };
+      }
       const lids = blink(seconds);
       // The eyes go with the head while thinking: down, and to one side.
       const look = thinking * 0.22;
+      // The screen's right is this face's own left.
+      const right = Math.max(0, eyes.x) * 0.5;
+      const left = Math.max(0, -eyes.x) * 0.5;
+      const down = Math.max(0, eyes.y) * 0.35;
+      const up = Math.max(0, -eyes.y) * 0.35;
+      const most = (name: string, ...values: number[]) => Math.max(face[name] ?? 0, ...values);
       return {
         ...face,
-        eyeBlinkLeft: Math.max(face.eyeBlinkLeft ?? 0, lids),
-        eyeBlinkRight: Math.max(face.eyeBlinkRight ?? 0, lids),
-        eyeLookDownLeft: Math.max(face.eyeLookDownLeft ?? 0, look),
-        eyeLookDownRight: Math.max(face.eyeLookDownRight ?? 0, look),
-        eyeLookOutLeft: Math.max(face.eyeLookOutLeft ?? 0, look * 0.6),
-        eyeLookInRight: Math.max(face.eyeLookInRight ?? 0, look * 0.6),
+        eyeBlinkLeft: most("eyeBlinkLeft", lids),
+        eyeBlinkRight: most("eyeBlinkRight", lids),
+        eyeLookDownLeft: most("eyeLookDownLeft", look, down),
+        eyeLookDownRight: most("eyeLookDownRight", look, down),
+        eyeLookUpLeft: most("eyeLookUpLeft", up),
+        eyeLookUpRight: most("eyeLookUpRight", up),
+        eyeLookOutLeft: most("eyeLookOutLeft", look * 0.6, right),
+        eyeLookInRight: most("eyeLookInRight", look * 0.6, right),
+        eyeLookInLeft: most("eyeLookInLeft", left),
+        eyeLookOutRight: most("eyeLookOutRight", left),
       };
     },
     pose: (): HeadPose | null => pose,
