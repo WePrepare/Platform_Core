@@ -1,6 +1,6 @@
 {
   "name": "@ai/core",
-  "version": "0.43.2",
+  "version": "0.44.0",
   "description": "Shared frontend foundation for the AI Interviewer platform: provenance components, dependency alerts, api client, design tokens, the interviewer's voice",
   "license": "MIT",
   "type": "module",

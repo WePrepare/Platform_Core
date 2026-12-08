@@ -215,4 +215,56 @@ test("every turn of the head stays within five degrees, whatever overlaps", () =
   }
 });
 
+// v0.44.0: a face can be told where to look (M23 panel gaze).
+const DEG = Math.PI / 180;
+/** Runs a driver at 30 frames a second from `from` to `to` seconds. */
+function look(driver: ReturnType<typeof faceDriver>, from: number, to: number, gaze: { x: number; y: number } | null) {
+  let frame: Record<string, number> = {};
+  for (let s = from; s <= to; s += 1 / 30) frame = driver.frame(s, null, false, false, gaze);
+  return frame;
+}
+
+test("told to look to screen right, the eyes and the head turn there", () => {
+  const driver = faceDriver("a");
+  const frame = look(driver, 0, 0.7, { x: 1, y: 0 });
+  assert.ok(frame.eyeLookOutLeft! > 0.3 && frame.eyeLookInRight! > 0.3, "the head's own left is the screen's right");
+  assert.equal(frame.eyeLookInLeft, 0);
+  assert.equal(frame.eyeLookOutRight, 0);
+  look(driver, 0.7, 3, { x: 1, y: 0 });
+  const yaw = driver.pose()!.head[1] / DEG;
+  assert.ok(yaw > 10 && yaw <= 14.001, `a clear turn, never past fourteen degrees: ${yaw}`);
+});
+
+test("screen left mirrors it, and below tips the eyes and chin down", () => {
+  const driver = faceDriver("a");
+  const frame = look(driver, 0, 3, { x: -1, y: 1 });
+  assert.ok(frame.eyeLookInLeft! > 0.3 && frame.eyeLookOutRight! > 0.3);
+  assert.ok(frame.eyeLookDownLeft! > 0.2);
+  assert.ok(driver.pose()!.head[1] < -10 * DEG);
+  assert.ok(driver.pose()!.head[0] > 3 * DEG);
+});
+
+test("the eyes lead and the head follows", () => {
+  const driver = faceDriver("a");
+  const frame = look(driver, 0, 0.15, { x: 1, y: 0 });
+  const eyes = frame.eyeLookOutLeft! / 0.5;
+  const head = driver.pose()!.head[1] / (14 * DEG);
+  assert.ok(eyes > head * 2, `eyes ${eyes}, head ${head}`);
+});
+
+test("released, the face comes back and the idle clip has the head again", () => {
+  const driver = faceDriver("a");
+  look(driver, 0, 2, { x: 1, y: 0 });
+  const frame = look(driver, 2, 7, null);
+  assert.ok(frame.eyeLookOutLeft! < 0.001);
+  assert.equal(driver.pose(), null);
+});
+
+test("a gaze outside the range is held to it", () => {
+  const driver = faceDriver("a");
+  const frame = look(driver, 0, 3, { x: 40, y: -40 });
+  assert.ok(frame.eyeLookOutLeft! <= 0.5 + 1e-9);
+  assert.ok(driver.pose()!.head[1] <= 14 * DEG + 1e-9);
+});
+
 console.log(`\n${passed} passed`);
