@@ -49,7 +49,8 @@ export function PageHeader({
   return (
     <header className="border-b border-line pb-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-        <div className="min-w-0 flex-1">
+        {/* A floor under the title, so on a phone the actions wrap below it instead of squeezing it to one word a line (2026-12-10). */}
+        <div className="min-w-[min(100%,20rem)] flex-1">
           {eyebrow && <p className="text-sm font-medium text-ink-faint">{eyebrow}</p>}
           <h1 className="mt-1 text-title font-semibold tracking-tight text-ink">{title}</h1>
           {subtitle && <p className="mt-2 max-w-2xl text-[0.9375rem] text-ink-soft">{subtitle}</p>}
