@@ -67,7 +67,13 @@ export function ErrorNote({
         <Icon name="alert" size={15} className="text-contested" />
         {message}
       </p>
-      {detail && <p className="mt-1 font-mono text-xs text-ink-soft">{detail}</p>}
+      {/* The plain message is what a person reads; the technical detail is one click away, for whoever fixes it (2026-12-10). */}
+      {detail && (
+        <details className="mt-2 text-xs text-ink-soft">
+          <summary className="cursor-pointer select-none text-ink-faint hover:text-ink-soft">Technical detail</summary>
+          <p className="mt-1 break-words font-mono">{detail}</p>
+        </details>
+      )}
       {onRetry && (
         <button
           type="button"
