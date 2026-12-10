@@ -66,6 +66,18 @@ const missing = {
   add: (persona: string) => void missingSince.set(persona, Date.now()),
 };
 
+/** A steady muted tone per person, from their name, for the initials when there is no portrait (round 3):
+ *  a flat grey box with one letter read as a picture that failed to load. Mixed into the surface, so it
+ *  sits right in light and dark. */
+function toneOf(name: string): { background: string; color: string } {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return {
+    background: `color-mix(in srgb, hsl(${h} 38% 52%) 18%, var(--color-surface-sunken))`,
+    color: `color-mix(in srgb, hsl(${h} 42% 62%) 70%, var(--color-ink))`,
+  };
+}
+
 export function InterviewerPhoto({
   persona,
   name,
@@ -105,7 +117,7 @@ export function InterviewerPhoto({
         title={label}
       >
         {failed ? (
-          <span className="absolute inset-0 grid place-items-center text-3xl font-semibold text-ink-faint">
+          <span className="absolute inset-0 grid place-items-center text-4xl font-light" style={toneOf(name)}>
             {initialsOf(name)}
           </span>
         ) : (
@@ -132,7 +144,7 @@ export function InterviewerPhoto({
       aria-label={label}
     >
       {failed ? (
-        <span className="font-semibold text-ink-soft" style={{ fontSize: Math.max(10, size * 0.38) }}>
+        <span className="absolute inset-0 grid place-items-center font-normal" style={{ ...toneOf(name), fontSize: Math.max(10, size * 0.4) }}>
           {initialsOf(name)}
         </span>
       ) : (
