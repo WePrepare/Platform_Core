@@ -114,7 +114,7 @@ export function DegradedSection({
   children?: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-dashed border-line bg-surface p-4">
+    <section className="rounded-lg border border-line bg-surface p-4">
       <h2 className="text-sm font-semibold text-ink-soft">
         {icon && <span aria-hidden>{icon} </span>}
         {title}
