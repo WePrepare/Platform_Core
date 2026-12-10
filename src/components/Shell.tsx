@@ -172,7 +172,8 @@ export function EmptyState({
   icon?: IconName;
 }) {
   return (
-    <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
+    // A solid hairline, as on the website (2026-12-10, round 4). The dashed edge read as a drop zone.
+    <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center">
       <Icon name={icon} size={22} className="mx-auto text-ink-faint" />
       {/*
         `h3`. This is an empty STATE inside a section, not a peer of the page
