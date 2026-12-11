@@ -43,7 +43,7 @@ export const MODULES: ModuleInfo[] = [
   { id: "M06", num: 6, name: "Mock Interview", phase: "1–2", owner: "E2", path: "/m06", live: false, blurb: "The front door: a real practice interview." },
   { id: "M07", num: 7, name: "Live Coding", phase: "1", owner: "E2", path: "/m07", live: false, blurb: "Code under time, judged automatically." },
   { id: "M08", num: 8, name: "System Design", phase: "2", owner: "E2", path: "/m08", live: false, blurb: "Draw an architecture and defend it." },
-  { id: "M09", num: 9, name: "ML / Research Viva", phase: "2", owner: "E1", path: "/m09", live: false, blurb: "Get interrogated on your own project." },
+  { id: "M09", num: 9, name: "AI Research Viva", phase: "2", owner: "E1", path: "/ai-research/today", live: true, blurb: "Read the daily AI briefing and practise explaining what you learned." },
   { id: "M10", num: 10, name: "Aptitude & OA", phase: "2", owner: "E3", path: "/m10", live: false, blurb: "Timed aptitude in real OA formats." },
   { id: "M11", num: 11, name: "Voice Engine", phase: "3", owner: "E2", path: "/m11", live: false, blurb: "Speak your answers, not type them." },
   { id: "M12", num: 12, name: "Multimodal Suite", phase: "3", owner: "E1+E3", path: "/m12", live: false, blurb: "How you come across, measured fairly." },
