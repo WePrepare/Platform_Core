@@ -17,7 +17,7 @@
  * prevent, in its own source: a version string that reports a state of the
  * world it is not in. Move all three in the same commit.
  */
-export const CORE_VERSION = "0.44.0";
+export const CORE_VERSION = "0.45.0";
 
 // ── Provenance: the trust contract ────────────────────────────────────────
 export {
@@ -168,8 +168,8 @@ export {
   speakOnServer,
 } from "./voice/server";
 // v0.27.0: the interviewer's face, lip-synced to the voice's own audio.
-export { FACE_LOOKAHEAD_S, jawOnly, weightsAt } from "./voice/face";
-export type { Expression, FaceFrames, Gaze } from "./voice/face";
+export { DEPTH_MAX_CM, FACE_LOOKAHEAD_S, jawOnly, shiftedCamera, weightsAt } from "./voice/face";
+export type { Expression, FaceFrames, Gaze, HeadCues } from "./voice/face";
 export { useInterviewerFaces } from "./voice/useInterviewerFaces";
 export { TalkingHead } from "./components/TalkingHead";
 // v0.39.0: which room each interviewer sits in, chosen per interview.

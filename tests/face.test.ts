@@ -15,6 +15,8 @@ import {
   headPose,
   jawOnly,
   settle,
+  shiftedCamera,
+  DEPTH_MAX_CM,
   weightsAt,
   type FaceFrames,
 } from "../src/voice/face.ts";
@@ -266,5 +268,78 @@ test("a gaze outside the range is held to it", () => {
   assert.ok(frame.eyeLookOutLeft! <= 0.5 + 1e-9);
   assert.ok(driver.pose()!.head[1] <= 14 * DEG + 1e-9);
 });
+
+// v0.45.0: the room directs nods, brows and the view (M23).
+type Cues = { nod?: boolean; attentive?: number };
+/** A listening head run at 30 frames a second; `cues` may change with the time. Returns the pitch at each frame. */
+function listen(driver: ReturnType<typeof faceDriver>, from: number, to: number, cues: (s: number) => Cues, speech: Record<string, number> | null = null) {
+  const pitch: number[] = [];
+  let frame: Record<string, number> = {};
+  for (let s = from; s <= to + 1e-9; s += 1 / 30) {
+    frame = driver.frame(s, speech, true, false, null, cues(s));
+    pitch.push((driver.pose()?.head[0] ?? 0) / DEG);
+  }
+  return { pitch, frame };
+}
+
+test("given a nod source, the head no longer nods on its own clock while it listens", () => {
+  const own = listen(faceDriver("a"), 0, 11, () => ({}));
+  assert.ok(Math.max(...own.pitch) > 1.5, "without a source it still nods every five and a half seconds");
+  const directed = listen(faceDriver("a"), 0, 11, () => ({ nod: false }));
+  assert.ok(Math.max(...directed.pitch.map(Math.abs)) < 0.01, "with a source that says no, it does not");
+});
+
+test("a nod starts when nod turns true: down about three and a half degrees, mid-nod, and back", () => {
+  const driver = faceDriver("a");
+  listen(driver, 0, 3, () => ({ nod: false }));
+  const { pitch } = listen(driver, 3 + 1 / 30, 4.5, (s) => ({ nod: s >= 3.2 && s < 3.5 }));
+  const peak = Math.max(...pitch);
+  assert.ok(peak > 3.2 && peak <= 3.5 + 1e-6, `peak ${peak}`);
+  const at = (s: number) => pitch[Math.round((s - 3 - 1 / 30) * 30)];
+  assert.ok(at(3.2 + 0.275) > 3, "deepest about half way through");
+  assert.ok(Math.abs(at(4.2)) < 0.01, "back up afterwards");
+});
+
+test("a nod held true is one nod, and the next change to true is another", () => {
+  const driver = faceDriver("a");
+  const first = listen(driver, 0, 2, (s) => ({ nod: s >= 0.5 }));
+  const tail = first.pitch.slice(Math.round(1.3 * 30));
+  assert.ok(tail.every((p) => Math.abs(p) < 0.01), "one nod, not a nod every frame");
+  listen(driver, 2 + 1 / 30, 2.5, () => ({ nod: false }));
+  const again = listen(driver, 2.5 + 1 / 30, 3.3, () => ({ nod: true }));
+  assert.ok(Math.max(...again.pitch) > 3, "a second nod");
+});
+
+test("attentive lifts a listener's brows, and nothing at 0, not given, or while speaking", () => {
+  const full = listen(faceDriver("a"), 0, 4, () => ({ attentive: 1 })).frame;
+  assert.ok(full.browInnerUp! > 0.2 && full.browInnerUp! <= 0.22 + 1e-9, `${full.browInnerUp}`);
+  assert.ok(full.browOuterUpLeft! > 0.07 && full.browOuterUpLeft! <= 0.08 + 1e-9);
+  assert.ok(listen(faceDriver("a"), 0, 4, () => ({ attentive: 0 })).frame.browInnerUp! < 1e-9);
+  assert.ok(listen(faceDriver("a"), 0, 4, () => ({})).frame.browInnerUp! < 1e-9);
+  const heard = listen(faceDriver("a"), 0, 4, () => ({ attentive: 1 }), { jawOpen: 0.3 }).frame;
+  assert.ok(heard.browInnerUp! < 0.01, "a speaker's brows are the speech's own");
+  assert.ok(listen(faceDriver("a"), 0, 4, () => ({ attentive: 9 })).frame.browInnerUp! <= 0.22 + 1e-9, "held to 1");
+  assert.ok(listen(faceDriver("a"), 0, 4, () => ({ attentive: NaN })).frame.browInnerUp! < 1e-9);
+});
+
+test("the brows ease in rather than snap", () => {
+  const driver = faceDriver("a");
+  const early = listen(driver, 0, 0.1, () => ({ attentive: 1 })).frame.browInnerUp!;
+  assert.ok(early > 0 && early < 0.1, `${early}`);
+});
+
+test("the depth camera: shifted opposite ways on each axis, held to three centimetres, and untouched when not asked", () => {
+  const base = [0, 1.708, 0.46] as const;
+  assert.deepEqual(shiftedCamera(base, null), [0, 1.708, 0.46]);
+  const a = shiftedCamera(base, { x: 2, y: 0 });
+  close(a[0], 0.02); close(a[1], 1.708); close(a[2], 0.46);
+  const b = shiftedCamera(base, { x: 0, y: 2 });
+  close(b[1], 1.708 - 0.02, "positive y is down");
+  const far = shiftedCamera(base, { x: 99, y: -99 });
+  close(far[0], DEPTH_MAX_CM / 100); close(far[1], 1.708 + DEPTH_MAX_CM / 100);
+  assert.deepEqual(shiftedCamera(base, { x: NaN, y: Infinity }), [0, 1.708, 0.46]);
+  assert.deepEqual([...base], [0, 1.708, 0.46], "the base is not changed");
+});
+
 
 console.log(`\n${passed} passed`);
