@@ -1,6 +1,6 @@
 # Platform_Core
 
-Shared foundation for the [AI Interviewer](https://github.com/MNEMOS-PREP) platform. Every module repo depends on it: one definition of what a sourced fact looks like, how the database is wired, and what happens when an upstream module isn't running.
+Shared foundation for the [AI Interviewer](https://github.com/WePrepare) platform. Every module repo depends on it: one definition of what a sourced fact looks like, how the database is wired, and what happens when an upstream module isn't running.
 
 It exists so nineteen repos can't drift apart. If each module owned a copy of `Provenance.tsx`, "every fact shows its source" would quietly stop being true in whichever module fell behind, while its own tests kept passing. Versioning makes divergence a deliberate, visible act.
 
@@ -9,11 +9,11 @@ It exists so nineteen repos can't drift apart. If each module owned a copy of `P
 Pin a tag. Never track `main` from a module repo.
 
 ```json
-"@ai/core": "github:MNEMOS-PREP/Platform_Core#v0.1.0"
+"@ai/core": "github:WePrepare/Platform_Core#v0.1.0"
 ```
 
 ```bat
-pip install "ai-core @ git+https://github.com/MNEMOS-PREP/Platform_Core@v0.1.0#subdirectory=python"
+pip install "ai-core @ git+https://github.com/WePrepare/Platform_Core@v0.1.0#subdirectory=python"
 ```
 
 To upgrade, bump the tag, run your module's tests and commit the bump. Your module keeps working on the old version until you move.
