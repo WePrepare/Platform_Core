@@ -186,6 +186,9 @@ export function headPose(
   listening: number,
   phase: number,
   thinking = 0,
+  /** 1 keeps the listening nod every five and a half seconds; 0 turns it off
+   *  because the room directs the nods (`HeadCues.nod`). */
+  selfNod = 1,
 ): HeadPose | null {
   if (speaking < 0.001 && listening < 0.001 && thinking < 0.001) return null;
   const wave = (hz: number, shift: number) => Math.sin(2 * Math.PI * hz * seconds + phase + shift);
@@ -199,7 +202,7 @@ export function headPose(
   const limit = (deg: number) => DEGREE * Math.max(-5, Math.min(5, deg));
   return {
     head: [
-      limit(speaking * (1.0 * wave(0.21, 0) + 2.2 * stress) + listening * 2.0 * nod + thinking * (2.2 + drift)),
+      limit(speaking * (1.0 * wave(0.21, 0) + 2.2 * stress) + listening * 2.0 * nod * selfNod + thinking * (2.2 + drift)),
       limit(speaking * 1.6 * wave(0.13, 1.7) + thinking * (2.8 + drift)),
       limit(speaking * 0.8 * wave(0.17, 0.6) + listening * 1.5 + thinking * 0.8),
     ],
@@ -211,6 +214,45 @@ export function headPose(
 export interface Gaze {
   x: number;
   y: number;
+}
+
+/**
+ * What the room directs, beyond where to look (v0.45.0, M23). `nod` is true on
+ * the frames a nod is asked for: a nod starts on the change to true, and a
+ * nod already under way is not restarted. Given at all (even false), the head
+ * stops its own listening nod, so the room decides how often it nods and a
+ * cold panelist is not nodding on its own clock as well. `attentive` (0 to 1)
+ * lifts the brows a little while this person listens, and is nothing at 0.
+ */
+export interface HeadCues {
+  nod?: boolean;
+  attentive?: number;
+}
+
+/** A directed nod: this long, this far down at its deepest, then back. */
+const NOD_SECONDS = 0.55;
+const NOD_DEGREES = 3.5;
+/** The brows at full attention: the inner brow, and the outer a third as much. */
+const ATTENTIVE_INNER = 0.22;
+const ATTENTIVE_OUTER = 0.08;
+
+/** The furthest, in centimetres, the view is shifted for depth. */
+export const DEPTH_MAX_CM = 3;
+
+/**
+ * The renderer's camera for a view shifted by `offset` centimetres (v0.45.0, M23
+ * head-coupled depth): `x` positive toward the screen's right, `y` positive
+ * downward, as for `Gaze`. The shift is held to `DEPTH_MAX_CM` on each axis, and
+ * a missing or non-finite offset leaves the camera where it was. `position` is
+ * the camera's own, in metres. The direction is to be confirmed on live heads.
+ */
+export function shiftedCamera(
+  position: readonly [number, number, number],
+  offset: { x: number; y: number } | null,
+): [number, number, number] {
+  const cm = (v: number) => (Number.isFinite(v) ? Math.max(-DEPTH_MAX_CM, Math.min(DEPTH_MAX_CM, v)) : 0);
+  const x = cm(offset?.x ?? 0), y = cm(offset?.y ?? 0);
+  return [position[0] + x / 100, position[1] - y / 100, position[2]];
 }
 
 /** The furthest the head turns and tips to follow a gaze, in degrees. The eyes
@@ -243,6 +285,9 @@ export function faceDriver(seed: string) {
   let listening = 0;
   let thinking = 0;
   let pose: HeadPose | null = null;
+  let attend = 0;
+  let nodSince: number | null = null;
+  let nodWas = false;
   const eyes = { x: 0, y: 0 };
   const turn = { x: 0, y: 0 };
   return {
@@ -252,6 +297,7 @@ export function faceDriver(seed: string) {
       isListening: boolean,
       isThinking = false,
       gaze: Gaze | null = null,
+      cues: HeadCues = {},
     ): Expression {
       began ??= now;
       const seconds = now - began;
@@ -265,7 +311,19 @@ export function faceDriver(seed: string) {
       speaking = toward(speaking, speech ? 1 : 0, dt, speech ? 0.35 : 0.6);
       listening = toward(listening, isListening && !speech ? 1 : 0, dt, 0.5);
       thinking = toward(thinking, isThinking && !speech ? 1 : 0, dt, isThinking && !speech ? 0.6 : 0.3);
-      pose = headPose(seconds, open, usual, speaking, listening, phase, thinking);
+      // The room directs the nods when it gives a source for them.
+      pose = headPose(seconds, open, usual, speaking, listening, phase, thinking, cues.nod === undefined ? 1 : 0);
+      if (cues.nod && !nodWas && nodSince === null) nodSince = seconds;
+      nodWas = !!cues.nod;
+      if (nodSince !== null) {
+        const p = (seconds - nodSince) / NOD_SECONDS;
+        if (p >= 1) nodSince = null;
+        else {
+          const [x, y, z] = pose?.head ?? [0, 0, 0];
+          pose = { head: [x + Math.sin(Math.PI * p) * NOD_DEGREES * DEGREE, y, z] };
+        }
+      }
+      attend = toward(attend, Number.isFinite(cues.attentive) ? Math.max(0, Math.min(1, cues.attentive!)) : 0, dt, 0.5);
       // A directed gaze: the eyes lead, the head follows.
       for (const axis of ["x", "y"] as const) {
         const target = unit(gaze?.[axis] ?? 0);
@@ -299,6 +357,10 @@ export function faceDriver(seed: string) {
         eyeLookInRight: most("eyeLookInRight", look * 0.6, right),
         eyeLookInLeft: most("eyeLookInLeft", left),
         eyeLookOutRight: most("eyeLookOutRight", left),
+        // A listener's brows lift a little with attention; a speaker's are the speech's own.
+        browInnerUp: most("browInnerUp", ATTENTIVE_INNER * attend * (1 - speaking)),
+        browOuterUpLeft: most("browOuterUpLeft", ATTENTIVE_OUTER * attend * (1 - speaking)),
+        browOuterUpRight: most("browOuterUpRight", ATTENTIVE_OUTER * attend * (1 - speaking)),
       };
     },
     pose: (): HeadPose | null => pose,

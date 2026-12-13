@@ -27,7 +27,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { faceDriver, type Expression, type Gaze, type HeadPose } from "../voice/face";
+import { faceDriver, shiftedCamera, type Expression, type Gaze, type HeadPose } from "../voice/face";
 import { officeBackdropImage, useOfficeBackdrop } from "./officeBackdrop";
 
 export interface TalkingHeadProps {
@@ -48,6 +48,17 @@ export interface TalkingHeadProps {
   /** Where this person looks, read every frame (v0.44.0): a colleague across
    *  the table, say. Null, or not given, they face the student. */
   gaze?: () => Gaze | null;
+  /** True on the frames a nod is asked for, read every frame (v0.45.0): a nod
+   *  starts when it turns true. Given at all, even always false, the head stops
+   *  nodding on its own while it listens: the room decides when. */
+  nod?: () => boolean;
+  /** How closely this person is attending, 0 to 1, read every frame (v0.45.0):
+   *  a listener's brows lift a little with it. Nothing at 0 or not given. */
+  attentive?: () => number;
+  /** How far the view is shifted, in centimetres, read every frame (v0.45.0):
+   *  `x` toward the screen's right, `y` downward, held to 3 each way. The room
+   *  does the smoothing. Null, or not given, the camera stays put. */
+  depth?: () => { x: number; y: number } | null;
   /** Shown until the head is ready, and instead of it if it cannot be: the
    *  interviewer's photo (`InterviewerPhoto` with `fill`). */
   fallback: ReactNode;
@@ -93,15 +104,32 @@ export const IDLE_FPS = 15;
 /** The renderer's loop, drawing at most `SPEAKING_FPS` while this head speaks
  *  and `IDLE_FPS` otherwise. Its frame asks for the next through `render`, so
  *  the pace holds; skipped ticks keep `requestFrameId` current for dispose. */
-function pace(renderer: Renderer, speaking: { current: boolean }): void {
+function pace(
+  renderer: Renderer,
+  speaking: { current: boolean },
+  depth: { current: (() => { x: number; y: number } | null) | undefined },
+): void {
   const own = renderer.render?.bind(renderer);
   const viewer = renderer.viewer;
   if (!own || !viewer) return;
   let last = 0;
+  let placed = "";
   const step = (): void => {
     const now = performance.now();
     if (now - last >= 1000 / (speaking.current ? SPEAKING_FPS : IDLE_FPS) - 4) {
       last = now;
+      // Head-coupled depth: the camera moves a little, still looking at the same point. Only when the room gives a
+      // source, and only when it has changed.
+      const camera = viewer.camera;
+      if (camera && depth.current) {
+        const at = shiftedCamera(CAMERA.position, depth.current());
+        const key = at.join(",");
+        if (key !== placed) {
+          placed = key;
+          camera.position.set(...at);
+          camera.lookAt(...CAMERA.target);
+        }
+      }
       own();
     } else {
       viewer.requestFrameId = requestAnimationFrame(step);
@@ -170,6 +198,9 @@ export function TalkingHead({
   listening = false,
   thinking = false,
   gaze,
+  nod,
+  attentive,
+  depth,
   fallback,
   className = "",
   label = true,
@@ -187,11 +218,17 @@ export function TalkingHead({
   const thinkingRef = useRef(thinking);
   const expressionRef = useRef(expression);
   const gazeRef = useRef(gaze);
+  const nodRef = useRef(nod);
+  const attentiveRef = useRef(attentive);
+  const depthRef = useRef(depth);
   speakingRef.current = speaking;
   listeningRef.current = listening;
   thinkingRef.current = thinking;
   expressionRef.current = expression;
   gazeRef.current = gaze;
+  nodRef.current = nod;
+  attentiveRef.current = attentive;
+  depthRef.current = depth;
 
   useEffect(() => {
     const element = holder.current;
@@ -241,6 +278,7 @@ export function TalkingHead({
               listeningRef.current,
               thinkingRef.current,
               gazeRef.current?.() ?? null,
+              { nod: nodRef.current?.(), attentive: attentiveRef.current?.() },
             ),
           getNeckPose: (): HeadPose | null => face.pose(),
           // The tile's colour: the holder itself is transparent.
@@ -288,7 +326,7 @@ export function TalkingHead({
         const clips = made.listClips?.() ?? [];
         const idle = clips.find((clip) => /idle/i.test(clip.name)) ?? clips[0];
         if (idle) made.playClip?.(idle.name, true);
-        pace(made, speakingRef);
+        pace(made, speakingRef, depthRef);
         // `create` has started the renderer's own frame loop already.
         setState("ready");
       })
