@@ -61,6 +61,8 @@ export const SENSOR = {
   minFps: 8,
   /** [chosen] Which way an unset head position drifts back to: the baseline's time constant. */
   baselineTauMs: 20000,
+  /** [chosen] After the face has been gone this long the baseline is set afresh where it returns: a student who sits back down elsewhere is not "offset" for the next 20 s. */
+  reseatMs: 3000,
   /** [chosen] Head travel, in the matrix's units (centimetres), that maps to an offset of 1. */
   offsetRangeCm: 30,
 } as const;
@@ -156,7 +158,7 @@ export function createBaseline(tauMs: number = SENSOR.baselineTauMs) {
   let last = 0;
   return {
     offset(t: number, p: { x: number; y: number; z: number }) {
-      if (!b) { b = { ...p }; last = t; }
+      if (!b || t - last > SENSOR.reseatMs) { b = { ...p }; last = t; }
       const a = 1 - Math.exp(-Math.max(0, t - last) / tauMs);
       last = Math.max(last, t);
       b.x += (p.x - b.x) * a; b.y += (p.y - b.y) * a; b.z += (p.z - b.z) * a;
@@ -229,4 +231,45 @@ export function createFpsMeter(smoothing = 0.2) {
       return gap && gap > 0 ? 1000 / gap : 0;
     },
   };
+}
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** The box a face's landmarks span, in the landmarks' own 0 to 1 coordinates. Null when there are no usable points. */
+export function faceBox(lm: Landmark[]): Box | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of lm) {
+    if (!ok(p.x, p.y)) continue;
+    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+  }
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
+}
+
+/**
+ * Brightness of the face and of the ring around it, from a small RGBA copy of the frame (the worker draws it at about
+ * 64 pixels wide, so this is cheap). The ring is the face box grown by half its size on each side, minus the box. With
+ * no face, both are the whole picture's. Rec. 709 weights.
+ */
+export function measureLuma(rgba: ArrayLike<number>, w: number, h: number, box: Box | null): Pick<FrameMeasures, "faceLuma" | "surroundLuma"> {
+  let inSum = 0, inN = 0, ringSum = 0, ringN = 0, allSum = 0;
+  const gx = box ? (box.x1 - box.x0) / 2 : 0, gy = box ? (box.y1 - box.y0) / 2 : 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const l = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+      allSum += l;
+      if (!box) continue;
+      const u = (x + 0.5) / w, v = (y + 0.5) / h;
+      if (u >= box.x0 && u <= box.x1 && v >= box.y0 && v <= box.y1) { inSum += l; inN++; }
+      else if (u >= box.x0 - gx && u <= box.x1 + gx && v >= box.y0 - gy && v <= box.y1 + gy) { ringSum += l; ringN++; }
+    }
+  }
+  const all = w * h > 0 ? allSum / (w * h) : 0;
+  const face = inN > 0 ? inSum / inN : all;
+  return { faceLuma: face, surroundLuma: ringN > 0 ? ringSum / ringN : face };
 }

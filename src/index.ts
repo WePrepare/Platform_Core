@@ -206,3 +206,11 @@ export {
 export type { FrameMeasures, HeadAngles, Landmark, LandmarkerResult, PresenceFrame } from "./presence/frame";
 export { createBus as createPresenceBus } from "./presence/bus";
 export type { Bus as PresenceBus } from "./presence/bus";
+
+// M23 sensor: the main-thread client (tested with fakes) and its browser wiring. The worker entry is `presence/worker.ts`.
+export { createSensorClient, SENSOR_CLIENT } from "./presence/sensor";
+export type { FromWorker, SensorClient, SensorClientDeps, SensorStatus, ToWorker, WorkerLike } from "./presence/sensor";
+export { startLiveSensor } from "./presence/liveSensor";
+export type { LiveSensorOptions } from "./presence/liveSensor";
+export { faceBox, measureLuma } from "./presence/frame";
+export type { Box } from "./presence/frame";
