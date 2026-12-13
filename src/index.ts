@@ -190,3 +190,19 @@ export {
   splitSentences,
 } from "./voice/core";
 export type { VoiceLike, VoiceSpec } from "./voice/core";
+
+// M23 (the presence layer): the sensor's pure half and the in-memory bus. The worker that feeds it from a camera is not here yet.
+export {
+  buildFrame,
+  createBaseline,
+  createFpsMeter,
+  createThrottle,
+  eyeDirection,
+  gate as presenceGate,
+  headAngles,
+  headTranslation,
+  SENSOR as PRESENCE_SENSOR,
+} from "./presence/frame";
+export type { FrameMeasures, HeadAngles, Landmark, LandmarkerResult, PresenceFrame } from "./presence/frame";
+export { createBus as createPresenceBus } from "./presence/bus";
+export type { Bus as PresenceBus } from "./presence/bus";
