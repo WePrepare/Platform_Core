@@ -12,7 +12,9 @@ import {
   createFpsMeter,
   createThrottle,
   eyeDirection,
+  faceBox,
   faceHeight,
+  measureLuma,
   gate,
   headAngles,
   headTranslation,
@@ -146,6 +148,13 @@ test("head offset is relative to where the student sits, and the baseline follow
   assert.equal(far.offset(1, { x: 500, y: -500, z: 0 }).x, 1);
 });
 
+test("after the face has been gone a while, the baseline is set afresh where it returns", () => {
+  const b = createBaseline();
+  b.offset(0, { x: 0, y: 0, z: 0 });
+  assert.equal(b.offset(1000, { x: 40, y: 0, z: 0 }).x, 1);                    // a quick lean is still an offset
+  assert.deepEqual(b.offset(1000 + SENSOR.reseatMs + 1, { x: 40, y: 0, z: 0 }), { x: 0, y: 0, z: 0 }); // sat back down elsewhere
+});
+
 test("throttle: a plan's rate is kept, jitter is tolerated, and fps 0 is never", () => {
   const th = createThrottle();
   const taken: number[] = [];
@@ -192,6 +201,36 @@ test("bus: delivers, remembers the latest, unsubscribes, isolates a throwing lis
   assert.equal(bus.latest(), null);
   bus.publish(4);
   assert.deepEqual(b, [1, 2, 3]);
+});
+
+test("face box spans the landmarks, and is null with none", () => {
+  const b = faceBox(face(0.4))!;
+  close(b.y0, 0.2); close(b.y1, 0.6); assert.ok(b.x1 > b.x0);
+  assert.equal(faceBox([]), null);
+  assert.equal(faceBox([{ x: NaN, y: 0 }]), null);
+});
+
+test("luma: a bright face on a dark surround, a backlit face, and a picture with no face", () => {
+  const W = 20, H = 20;
+  const img = (inside: number, ring: number, far: number) => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = (x + 0.5) / W, v = (y + 0.5) / H;
+      const g = u >= 0.4 && u <= 0.6 && v >= 0.4 && v <= 0.6 ? inside : u >= 0.3 && u <= 0.7 && v >= 0.3 && v <= 0.7 ? ring : far;
+      const i = (y * W + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = g; d[i + 3] = 255;
+    }
+    return d;
+  };
+  const box = { x0: 0.4, y0: 0.4, x1: 0.6, y1: 0.6 };
+  const a = measureLuma(img(200, 40, 10), W, H, box);
+  close(a.faceLuma, 200, 0.5); close(a.surroundLuma, 40, 0.5);
+  const b = measureLuma(img(60, 240, 240), W, H, box);
+  assert.ok(b.surroundLuma > b.faceLuma * SENSOR.backlitRatio);
+  assert.deepEqual(gate(face(), { fps: 15, ...b }), { ok: false, reason: "lighting" });
+  const none = measureLuma(img(90, 90, 90), W, H, null);
+  close(none.faceLuma, 90, 0.5); close(none.surroundLuma, 90, 0.5);
+  assert.deepEqual(measureLuma(new Uint8ClampedArray(0), 0, 0, null), { faceLuma: 0, surroundLuma: 0 });
 });
 
 console.log(`\n${passed} passed`);
