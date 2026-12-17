@@ -39,6 +39,18 @@ bump. Your module keeps working on the old version until you choose to move.
 
 ---
 
+### Signed identity (`ai_core.signed_identity`)
+
+The shell strips every identity header a browser sends and forwards the signed-in person as
+`X-Identity: v1.<payload>.<mac>` (HMAC-SHA256 with `IDENTITY_SECRET`, valid for 60 seconds).
+A module calls `install_from_env()` once at startup; from then on `X-Role` and `X-Candidate-Id`
+name nobody, and every guard believes only a header that verifies.
+
+| Variable | |
+|---|---|
+| `IDENTITY_SECRET` | the shell's value, 32+ characters. Unset: nothing changes (laptop dev trust stays) |
+| `AI_REQUIRE_SIGNED_IDENTITY=1` | a deployment: refuse to start without `IDENTITY_SECRET` instead of falling back to dev trust |
+
 ## What's in it
 
 ### Frontend — `@ai/core`
