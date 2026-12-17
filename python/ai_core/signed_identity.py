@@ -9,7 +9,8 @@ sends, then forwards the signed-in person as `X-Identity: v1.<payload>.<mac>`:
 and good for 60 seconds. This module is the other half. A module calls
 `install_from_env()` once at startup; from then on `principal_from_headers` (and so
 every guard in `ai_core.guard`) believes only a header that verifies. `X-Role` and
-`X-Candidate-Id` name nobody.
+`X-Candidate-Id` name nobody, unless the request also carries the platform's service
+secret: that is a module acting for a student, and is believed as it always was.
 
     from ai_core.signed_identity import install_from_env
     install_from_env()          # reads IDENTITY_SECRET; no-op on a laptop without one
@@ -35,7 +36,8 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from ai_core.identity import Principal, Resolver, Role, set_resolver
+from ai_core import service
+from ai_core.identity import Principal, Resolver, Role, _dev_principal, set_resolver
 
 log = logging.getLogger(__name__)
 
@@ -96,13 +98,31 @@ def verify_identity(
     return SignedClaim(role=role, sub=sub, exp=exp)
 
 
+def _is_module_call(lowered: Mapping[str, str]) -> bool:
+    """True when the request carries this platform's service secret. Never raises."""
+    try:
+        return service.matches(lowered.get(service.HEADER.lower()))
+    except Exception:  # noqa: BLE001 - an unusable secret setting is anonymity, not a 500
+        return False
+
+
 def make_resolver(secret: str, clock: Callable[[], float] = time.time) -> Resolver:
-    """A `Resolver` that believes `X-Identity` and nothing else a request carries."""
+    """A `Resolver` that believes `X-Identity`, and a module that proves it is one.
+
+    A person is whoever the shell signed. Nothing a browser sends can name anybody,
+    because the shell strips `X-Role`, `X-Candidate-Id` and `X-Service-Secret` before
+    it adds the signature. The one other caller is a module acting for a student
+    (M20 asking M04 about their graph): it presents the service secret, and then its
+    plain `X-Role` / `X-Candidate-Id` are believed, exactly as they were before this
+    module existed. A holder of that secret can already call every service-only route.
+    """
 
     def resolve(headers: Mapping[str, str]) -> Principal | None:
         lowered = {key.lower(): value for key, value in headers.items()}
         claim = verify_identity(lowered.get(HEADER), secret, now=clock())
         if claim is None:
+            if _is_module_call(lowered):
+                return _dev_principal(lowered)
             return None
         return Principal(
             subject=claim.sub,
