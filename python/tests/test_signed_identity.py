@@ -222,3 +222,94 @@ def test_a_guarded_route_obeys_the_signed_identity_and_not_x_role(monkeypatch):
         url, headers={"X-Role": "admin", "X-Candidate-Id": STUDENT_ID}
     ).status_code in (401, 403)
     assert client.get(url).status_code in (401, 403)
+
+
+# ── module-to-module calls ───────────────────────────────────────────────────
+# A module acting for a student calls another with the service secret and plain
+# X-Role / X-Candidate-Id (M20 -> M04, M22 -> upstreams, Jobs, Live_Coding). The shell
+# strips both from every browser request, so a request that carries a valid service
+# secret AND those headers came from a module, not from a person.
+
+SERVICE_SECRET = "service-secret-for-tests"
+
+
+@pytest.fixture
+def service_secret(monkeypatch):
+    monkeypatch.setenv("SERVICE_SECRET", SERVICE_SECRET)
+    return {"X-Service-Secret": SERVICE_SECRET}
+
+
+def test_a_module_call_with_the_service_secret_names_its_student(service_secret):
+    resolve = make_resolver(SECRET, clock=lambda: NOW)
+    who = resolve({**service_secret, "X-Role": "student", "X-Candidate-Id": STUDENT_ID})
+    assert who is not None
+    assert who.role is Role.student and who.candidate_id == STUDENT_ID
+
+
+def test_a_module_call_header_names_are_case_insensitive(service_secret):
+    resolve = make_resolver(SECRET, clock=lambda: NOW)
+    who = resolve({"x-service-secret": SERVICE_SECRET, "x-candidate-id": STUDENT_ID})
+    assert who is not None and who.candidate_id == STUDENT_ID
+
+
+def test_a_wrong_or_missing_service_secret_still_names_nobody(service_secret):
+    resolve = make_resolver(SECRET, clock=lambda: NOW)
+    plain = {"X-Role": "admin", "X-Candidate-Id": STUDENT_ID}
+    assert resolve({**plain, "X-Service-Secret": "guess"}) is None
+    assert resolve({**plain, "X-Service-Secret": ""}) is None
+    assert resolve(plain) is None
+
+
+def test_the_service_secret_alone_is_not_a_person(service_secret):
+    resolve = make_resolver(SECRET, clock=lambda: NOW)
+    assert resolve(dict(service_secret)) is None
+
+
+def test_a_valid_signed_identity_wins_over_module_headers(service_secret):
+    resolve = make_resolver(SECRET, clock=lambda: NOW)
+    header = _forge({"role": "student", "sub": "signed-one", "exp": int(NOW) + 30})
+    who = resolve(
+        {**service_secret, "X-Identity": header, "X-Role": "admin", "X-Candidate-Id": "other"}
+    )
+    assert who is not None and who.subject == "signed-one"
+
+
+def test_an_unusable_service_secret_setting_is_anonymous_not_an_error(monkeypatch):
+    from ai_core import service
+
+    def broken() -> str:
+        raise RuntimeError("empty secret file")
+
+    monkeypatch.setattr(service, "secret", broken)
+    resolve = make_resolver(SECRET, clock=lambda: NOW)
+    assert resolve({"X-Service-Secret": "x", "X-Role": "student", "X-Candidate-Id": "a"}) is None
+
+
+def test_a_guarded_route_serves_a_module_call_but_not_a_browser(monkeypatch, service_secret):
+    from fastapi import APIRouter, Depends, FastAPI
+    from fastapi.testclient import TestClient
+
+    from ai_core.guard import candidate_guard
+
+    router = APIRouter(prefix="/v1", dependencies=[Depends(candidate_guard({}))])
+
+    @router.get("/candidates/{candidate_id}/graph")
+    def graph(candidate_id: str):
+        return {"candidate_id": candidate_id}
+
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    monkeypatch.setenv("IDENTITY_SECRET", "k" * 32)
+    monkeypatch.setattr(identity, "AUTH_MODE", "dev")
+    install_from_env()
+    url = f"/v1/candidates/{STUDENT_ID}/graph"
+    student = {"X-Role": "student", "X-Candidate-Id": STUDENT_ID}
+
+    assert client.get(url, headers={**service_secret, **student}).status_code == 200
+    # a module acting for one student cannot read another's record
+    assert client.get(
+        url, headers={**service_secret, "X-Role": "student", "X-Candidate-Id": "someone-else"}
+    ).status_code in (401, 403)
+    # the same headers without the secret (a browser that slipped past) open nothing
+    assert client.get(url, headers=student).status_code in (401, 403)
