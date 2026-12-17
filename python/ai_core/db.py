@@ -77,7 +77,13 @@ engine = make_engine()
 
 
 def create_all() -> None:
-    """Create tables directly. Alembic migrations replace this before the pilot."""
+    """Create tables directly. For tests and throwaway databases only.
+
+    A real database is built by `ai_core.migrate.upgrade`. Set
+    `AI_CORE_FORBID_CREATE_ALL=1` in a deployment to make this refuse.
+    """
+    if os.getenv("AI_CORE_FORBID_CREATE_ALL", "").lower() in {"1", "true", "yes"}:
+        raise RuntimeError("create_all is disabled here; run ai_core.migrate.upgrade instead")
     SQLModel.metadata.create_all(engine)
 
 

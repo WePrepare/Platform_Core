@@ -66,3 +66,11 @@ def test_postgres_pool_settings():
     assert engine.pool._recycle == 1800  # noqa: SLF001
     with engine.connect() as conn:
         assert conn.execute(text("select 1")).scalar() == 1
+
+
+def test_create_all_refuses_when_forbidden(monkeypatch):
+    from ai_core.db import create_all
+
+    monkeypatch.setenv("AI_CORE_FORBID_CREATE_ALL", "1")
+    with pytest.raises(RuntimeError, match="migrate.upgrade"):
+        create_all()
