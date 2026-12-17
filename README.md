@@ -125,6 +125,7 @@ must not define dark mode from scratch.
 | `ai_core.guard` | **The check, enforced.** `candidate_guard()` on a router — it reads the student from the path, an owned id, or (v0.11.0) the query; `identity_headers()` to forward a student when calling another module (v0.10.0); `require_role(...)` for staff routes that name nobody (v0.12.0) |
 | `ai_core.testing` | `assert_refuses_strangers(client, app)` — finds every candidate-scoped route from the OpenAPI document, path or (v0.11.0) query, and asks it as nobody and as somebody else (v0.10.0). `assert_staff_only` and `assert_service_only` find the gated routes the same way (v0.12.0) |
 | `ai_core.service` | **One module calling another.** `require_service`, `headers()`, `is_service()` — the shared secret, from `SERVICE_SECRET` or else a machine secret every module on one host reads, so a fresh clone is closed and still works (v0.12.0) |
+| `ai_core.student_keys` | **Whose key pays.** A student's own Groq key, fetched from M04 and used only while the code is working for them: `ActingStudentMiddleware` for requests, `acting_for(student)` for jobs. `Provider.keys()` then returns their key. `STUDENT_KEYS` = `prefer` (default), `required` or `off` (v0.47.0) |
 | `ai_core.outbox` | **"And a worker drains it", once.** Transactional outbox rows, claim-before-send, backoff, a per-pass circuit breaker, visible stuck rows, and a kickable `Sweeper` (v0.10.0) |
 
 ---
