@@ -44,6 +44,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Literal
 
+from ai_core import student_keys
+
 __all__ = [
     "MODELS",
     "PROVIDERS",
@@ -84,13 +86,18 @@ class Provider:
     key_env: tuple[str, ...]
     note: str = ""
 
-    def keys(self) -> list[str]:
+    def platform_keys(self) -> list[str]:
         """Every key configured for this provider, in declaration order."""
         found: list[str] = []
         for name in self.key_env:
             raw = os.getenv(name, "")
             found.extend(part.strip() for part in raw.split(",") if part.strip())
         return found
+
+    def keys(self) -> list[str]:
+        """The keys a call made now may use: the student's own, while the code is
+        working for a student who saved one, else the platform's (`student_keys`)."""
+        return student_keys.keys_for(self.name, self.platform_keys())
 
     def configured(self) -> bool:
         return bool(self.keys())
@@ -329,8 +336,9 @@ def resolve(tier: Tier, *, job_env: str | None = None) -> Route:
             provider=provider,
             profile=profile,
             unusable=(
-                f"no key for {provider.name}: set one of "
-                f"{', '.join(provider.key_env)}"
+                f"this student has not added a {provider.name} key in Settings"
+                if student_keys.acting() and provider.platform_keys()
+                else f"no key for {provider.name}: set one of {', '.join(provider.key_env)}"
             ),
         )
 
