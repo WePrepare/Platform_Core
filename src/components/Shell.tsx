@@ -67,7 +67,13 @@ export function ErrorNote({
         <Icon name="alert" size={15} className="text-contested" />
         {message}
       </p>
-      {detail && <p className="mt-1 font-mono text-xs text-ink-soft">{detail}</p>}
+      {/* The plain message is what a person reads; the technical detail is one click away, for whoever fixes it (2026-12-10). */}
+      {detail && (
+        <details className="mt-2 text-xs text-ink-soft">
+          <summary className="cursor-pointer select-none text-ink-faint hover:text-ink-soft">Technical detail</summary>
+          <p className="mt-1 break-words font-mono">{detail}</p>
+        </details>
+      )}
       {onRetry && (
         <button
           type="button"
@@ -166,7 +172,8 @@ export function EmptyState({
   icon?: IconName;
 }) {
   return (
-    <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
+    // A solid hairline, as on the website (2026-12-10, round 4). The dashed edge read as a drop zone.
+    <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center">
       <Icon name={icon} size={22} className="mx-auto text-ink-faint" />
       {/*
         `h3`. This is an empty STATE inside a section, not a peer of the page
