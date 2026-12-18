@@ -21,6 +21,7 @@
 import { useSyncExternalStore } from "react";
 
 import { setIdentityHeaders } from "./api";
+import { demoLink } from "./sessionLink";
 
 /** `ai_core.identity.Role`. Closed, as there: a role one screen invents is a
  *  role eighteen backends cannot refuse. */
@@ -83,10 +84,7 @@ function load(): Session | null {
 
   // `?candidate=<id>` — a link to one student's view. For this page load only,
   // as each module's control always treated it.
-  const params = new URLSearchParams(window.location.search);
-  const fromUrl = params.get("candidate");
-  // `?as=<role>` — a bookmarkable way in for staff (replaces M15's `?staff=1`).
-  const asRole = params.get("as");
+  const { candidate: fromUrl, asRole } = demoLink(window.location.search, import.meta.env.DEV);
   if (isRole(asRole)) {
     const session: Session = {
       role: asRole,
@@ -109,6 +107,8 @@ function load(): Session | null {
   } catch {
     /* a corrupt value is a signed-out browser, not a crash */
   }
+  // Old module IDs belong to standalone demo sessions only.
+  if (!import.meta.env.DEV) return null;
   for (const legacy of LEGACY_KEYS) {
     const id = store?.getItem(legacy);
     if (id) {
