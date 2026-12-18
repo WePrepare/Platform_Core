@@ -6,7 +6,7 @@
  * VITE_API_BASE to the API origin.
  */
 
-import { detailOf } from "./detail";
+import { detailOf, plainServerFault } from "./detail";
 
 export { detailOf };
 
@@ -22,11 +22,14 @@ export function isOffline(err: unknown): boolean {
 }
 
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly detail: string,
-  ) {
-    super(`${status}: ${detail}`);
+  readonly status: number;
+  readonly detail: string;
+  constructor(status: number, detail: string) {
+    // A server fault that said nothing but its stock phrase reads as a plain sentence, with no "500:" in front.
+    const plain = plainServerFault(status, detail);
+    super(plain ?? `${status}: ${detail}`);
+    this.status = status;
+    this.detail = plain ?? detail;
     this.name = "ApiError";
   }
 }
