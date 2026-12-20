@@ -14,6 +14,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 
+import { photoListed } from "../voice/facesList";
+import { useInterviewerFaces } from "../voice/useInterviewerFaces";
 import { useOfficeBackdrop } from "./officeBackdrop";
 
 export interface InterviewerPhotoProps {
@@ -88,6 +90,10 @@ export function InterviewerPhoto({
   className = "",
 }: InterviewerPhotoProps) {
   const [failed, setFailed] = useState(() => !persona || missing.has(persona));
+  // Ask M11 for a photo only if its list of faces has this person: otherwise the request is a 404 the
+  // console shows, and the initials were going to be drawn anyway. The list is asked once per page.
+  const listed = photoListed(useInterviewerFaces(), persona);
+  const noPhoto = failed || !listed;
   const label = `${name}, an AI-generated interviewer`;
   const lose = () => {
     missing.add(persona);
@@ -107,7 +113,7 @@ export function InterviewerPhoto({
   }, [failed, persona]);
   // Re-read when M11's rooms arrive (v0.39.0): a tile drawn before them
   // would otherwise keep the painted room for the whole interview.
-  const room = useOfficeBackdrop(persona, fill && backdrop && !failed);
+  const room = useOfficeBackdrop(persona, fill && backdrop && !noPhoto);
 
   if (fill) {
     return (
@@ -116,7 +122,7 @@ export function InterviewerPhoto({
         style={room ? { backgroundImage: room } : undefined}
         title={label}
       >
-        {failed ? (
+        {noPhoto ? (
           <span className="absolute inset-0 grid place-items-center text-4xl font-light" style={toneOf(name)}>
             {initialsOf(name)}
           </span>
@@ -143,7 +149,7 @@ export function InterviewerPhoto({
       role="img"
       aria-label={label}
     >
-      {failed ? (
+      {noPhoto ? (
         <span className="absolute inset-0 grid place-items-center font-normal" style={{ ...toneOf(name), fontSize: Math.max(10, size * 0.4) }}>
           {initialsOf(name)}
         </span>
@@ -159,7 +165,7 @@ export function InterviewerPhoto({
           style={{ transformOrigin: "50% 40%" }}
         />
       )}
-      {size >= 48 && !failed && (
+      {size >= 48 && !noPhoto && (
         <span
           className="absolute right-0 bottom-0 rounded-sm bg-black/60 px-1 text-[0.5rem] font-semibold leading-tight tracking-wide text-white"
           aria-hidden

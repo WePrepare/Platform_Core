@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 
-import { FACES_RETRY_MS, facesCache, facesRetryDelay } from "../src/voice/facesList.ts";
+import { FACES_RETRY_MS, facesCache, facesRetryDelay, photoListed } from "../src/voice/facesList.ts";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -66,6 +66,15 @@ await test("retries come sooner at first, then every half minute", () => {
   assert.equal(facesRetryDelay(0), 2_000);
   assert.ok(facesRetryDelay(1) > facesRetryDelay(0));
   assert.equal(facesRetryDelay(99), FACES_RETRY_MS[FACES_RETRY_MS.length - 1]);
+});
+
+await test("a photo is asked for only when M11 listed that person", () => {
+  const listed = new Set(["professor", "counsel_tara"]);
+  assert.equal(photoListed(listed, "counsel_tara"), true);
+  assert.equal(photoListed(listed, "counsel_kabir"), false, "not listed: no request, so no 404");
+  assert.equal(photoListed(new Set<string>(), "professor"), false, "M11 up with no faces built");
+  assert.equal(photoListed(null, "professor"), false, "list not known yet");
+  assert.equal(photoListed(listed, ""), false);
 });
 
 console.log(`\n${passed} passed`);
