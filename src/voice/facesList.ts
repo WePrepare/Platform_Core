@@ -17,6 +17,13 @@ export function facesRetryDelay(attempt: number): number {
   return FACES_RETRY_MS[Math.min(attempt, FACES_RETRY_MS.length - 1)]!;
 }
 
+/** Is there a photo to ask for? Only when M11 has said this person has a head: its still is made in
+ *  the same build. Until the list is known (null), and for anyone not on it, the answer is no, so the
+ *  page draws initials at once instead of requesting a picture that returns 404. */
+export function photoListed(faces: ReadonlySet<string> | null, persona: string): boolean {
+  return faces !== null && persona !== "" && faces.has(persona);
+}
+
 /** `ask()` resolves to the personas with a face, or null when M11 could not
  *  be asked. A real answer — even an empty list — is kept for good; a
  *  failure is not, and concurrent asks share one request. */
