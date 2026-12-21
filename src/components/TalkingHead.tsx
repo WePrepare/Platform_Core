@@ -28,6 +28,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { faceDriver, shiftedCamera, type Expression, type Gaze, type HeadPose } from "../voice/face";
+import { untilDrawn } from "./headDrawn";
 import { officeBackdropImage, useOfficeBackdrop } from "./officeBackdrop";
 
 export interface TalkingHeadProps {
@@ -83,6 +84,9 @@ type Renderer = {
   viewer?: {
     /** The next frame the renderer's own loop asked for. */
     requestFrameId?: number;
+    /** True once the head's splats are sorted and drawn; `create` resolves
+     *  before that. */
+    splatRenderReady?: boolean;
     camera?: { position: { set(x: number, y: number, z: number): void }; lookAt(x: number, y: number, z: number): void };
     controls?: { target: { set(x: number, y: number, z: number): void } };
     /** What the viewer draws before the head: a background set on it shows
@@ -327,6 +331,12 @@ export function TalkingHead({
         const idle = clips.find((clip) => /idle/i.test(clip.name)) ?? clips[0];
         if (idle) made.playClip?.(idle.name, true);
         pace(made, speakingRef, depthRef);
+        // `create` resolves before the head is sorted and drawn. Shown then,
+        // the tile was the empty office for ~10 s while the room said
+        // "Speaking" (21 Dec live run, #72); the photo stays until the head
+        // is there to replace it.
+        await untilDrawn(made, () => disposed);
+        if (disposed) return;
         // `create` has started the renderer's own frame loop already.
         setState("ready");
       })
