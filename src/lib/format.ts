@@ -51,7 +51,37 @@ export function shortDate(iso: string | null | undefined): string {
  * "70%" as a property of the company rather than of our sample (M15 §8).
  */
 export function reportCount(n: number): string {
-  return `${n} report${n === 1 ? "" : "s"}`;
+  return count(n, "report");
+}
+
+/* ── words and numbers (24 Dec audit, A07) ───────────────────────────────────
+   "1 topics", "1 interviews", "02 MIN" and "2/15 minutes" were all on screen. One
+   formatter, so every module says a count and a length the same way. */
+
+const PLURAL = new Intl.PluralRules("en");
+
+/** The noun for `n`: `plural(1, "topic")` is "topic", `plural(3, "topic")` "topics"; an irregular plural is given. */
+export function plural(n: number, one: string, many: string = `${one}s`): string {
+  return PLURAL.select(n) === "one" ? one : many;
+}
+
+/** The count and its noun: "1 topic", "3 topics", "0 competencies" (with `many`). */
+export function count(n: number, one: string, many?: string): string {
+  return `${n} ${plural(n, one, many)}`;
+}
+
+/**
+ * A length in minutes, whole and unpadded: "1 min", "12 min", never "02". A part under an hour that is not a whole
+ * minute keeps its exact time, "1 min 30 s" (the agreed amendment: a plan's parts add up to what was chosen), and
+ * under a minute it is seconds alone. Never a fraction of another length ("2/15 minutes" reads as a mark).
+ */
+export function formatMinutes(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "0 min";
+  const totalSeconds = Math.round(minutes * 60);
+  const whole = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (whole === 0) return `${seconds} s`;
+  return seconds ? `${whole} min ${seconds} s` : `${whole} min`;
 }
 
 /**

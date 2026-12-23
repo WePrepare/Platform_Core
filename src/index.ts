@@ -98,7 +98,10 @@ export type { Role, Session } from "./lib/session";
 export {
   ANSWER_BAND_LABEL,
   answerBand,
+  count,
+  formatMinutes,
   instant,
+  plural,
   relativeDays,
   reportCount,
   shortDate,
