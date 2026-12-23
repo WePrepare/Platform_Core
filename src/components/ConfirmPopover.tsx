@@ -31,6 +31,7 @@ export function ConfirmPopover({
   onConfirm,
   align = "right",
   destructive = true,
+  className = "",
   children,
 }: {
   title: string;
@@ -44,6 +45,8 @@ export function ConfirmPopover({
   align?: "left" | "right";
   /** Destructive actions read in the contested ink; a neutral one (Leave a section) in the plain ink. */
   destructive?: boolean;
+  /** Extra classes for the wrapper, e.g. "w-full" when the trigger fills its column. */
+  className?: string;
   children: (trigger: ConfirmTrigger) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -70,7 +73,7 @@ export function ConfirmPopover({
   }, [open]);
 
   return (
-    <span className="relative inline-flex">
+    <span className={`relative inline-flex ${className}`}>
       {children({ ref: opener, onClick: () => setOpen((o) => !o), "aria-expanded": open, "aria-haspopup": "dialog" })}
       {open && (
         <div
