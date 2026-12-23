@@ -11,9 +11,10 @@
  * them that one piece is unavailable and the rest is trustworthy.
  */
 
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { Icon } from "./Icon";
+import { browserRetryEnv, startRetry } from "../lib/retry";
+import { Icon, type IconName } from "./Icon";
 
 export interface DegradedFeature {
   feature: string;
@@ -51,10 +52,9 @@ export function DependencyAlert({
   if (!degraded || degraded.length === 0) return null;
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rounded-lg border border-reported/50 bg-reported-soft/40 p-3"
-    >
+    // Calm, not amber (24 Dec audit, A44): reported's amber is an evidence state ("Partly correct"), and an
+    // outage is not the student's doing.
+    <section aria-labelledby={headingId} className="rounded-xl border border-line bg-surface p-4">
       {/*
         `h3`, not `h2`. This banner is rendered INSIDE a page section that is
         already an `h2`, so a second `h2` put a sibling where a child belongs and
@@ -63,18 +63,17 @@ export function DependencyAlert({
       */}
       <h3
         id={headingId}
-        className="flex items-center gap-2 text-sm font-semibold text-reported"
+        className="flex items-center gap-2 text-sm font-medium text-ink"
       >
-        <Icon name="alert" size={15} />
+        <Icon name="clock" size={15} className="text-ink-soft" />
         {degraded.length === 1
-          ? "One part of this page is unavailable"
-          : `${degraded.length} parts of this page are unavailable`}
+          ? "One part of this page isn't answering right now"
+          : `${degraded.length} parts of this page aren't answering right now`}
       </h3>
 
       {!compact && (
         <p className="mt-1 text-xs text-ink-soft">
-          Everything else here is unaffected — we would rather tell you what is
-          missing than quietly show you less.
+          Everything else here works. We'd rather tell you what's missing than quietly show you less.
         </p>
       )}
 
@@ -82,13 +81,8 @@ export function DependencyAlert({
         {degraded.map((d) => (
           <li key={`${d.needs_module}-${d.feature}`} className="text-sm">
             <span className="font-medium text-ink">{d.feature}</span>
-            <span className="text-ink-soft">
-              {" — needs "}
-              <span className="rounded border border-line bg-surface px-1 py-0.5 text-xs">
-                {d.needs_module} {d.needs_module_name}
-              </span>
-              , which isn't running.
-            </span>
+            {/* The service by its name, never its module number (A44: no codes a student can't use). */}
+            <span className="text-ink-soft">: it needs the {d.needs_module_name}, which isn't answering.</span>
           </li>
         ))}
       </ul>
@@ -120,13 +114,94 @@ export function DegradedSection({
         {title}
       </h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Unavailable right now — this needs{" "}
-        <strong className="text-ink">
-          {needs.needs_module} {needs.needs_module_name}
-        </strong>
-        , which isn't running.
+        Not answering right now: this needs the <strong className="text-ink">{needs.needs_module_name}</strong>.
       </p>
       {children && <div className="mt-2 text-sm text-ink-soft">{children}</div>}
+    </section>
+  );
+}
+
+/**
+ * Retry a failed read on its own while `down` (24 Dec audit, A44): at 2, 10, 30, then every 60 s, one try in
+ * flight, paused while the tab is hidden. Hand it reads only, never a write. `read` resolves truthy when the
+ * service answered, e.g. `() => query.refetch().then((r) => !r.isError)`.
+ */
+export function useRetryWhileDown(read: () => unknown, down: boolean): { trying: boolean; now: () => void } {
+  const [trying, setTrying] = useState(false);
+  const readRef = useRef(read);
+  readRef.current = read;
+  const loop = useRef<ReturnType<typeof startRetry> | null>(null);
+  useEffect(() => {
+    if (!down) return undefined;
+    const l = startRetry(() => readRef.current(), browserRetryEnv(), () => setTrying(l.trying()));
+    loop.current = l;
+    return () => {
+      l.stop();
+      loop.current = null;
+      setTrying(false);
+    };
+  }, [down]);
+  return { trying, now: () => loop.current?.now() };
+}
+
+/**
+ * The one outage pattern (24 Dec audit, A44), in GD Arena's design: what isn't answering, one true sentence on
+ * what still works, one way on, and a quiet automatic retry. Never a status code and never red: red is for the
+ * student's own destructive actions. Use it in place of the part that failed, never next to an empty one.
+ */
+export function ServiceDown({
+  feature,
+  title,
+  stillWorks,
+  action,
+  onRetry,
+  icon = "clock",
+  compact = false,
+  className = "",
+}: {
+  /** What the student was trying to use: "Live coding", "Today in AI". */
+  feature: string;
+  /** Overrides "{feature} isn't answering right now", e.g. "Your interviews didn't load just now". */
+  title?: string;
+  /** One sentence on what still works. It must be true on that page. */
+  stillWorks?: ReactNode;
+  /** One way on: a secondary link or button. */
+  action?: ReactNode;
+  /** The read to try again. Retries run by themselves while this is shown; "Try again" goes now. */
+  onRetry?: () => unknown;
+  icon?: IconName;
+  compact?: boolean;
+  className?: string;
+}) {
+  const retry = useRetryWhileDown(onRetry ?? (() => false), Boolean(onRetry));
+  return (
+    <section
+      role="status"
+      aria-live="polite"
+      className={`${compact ? "py-2" : "rounded-xl border border-line bg-surface p-5"} ${className}`}
+    >
+      <p className={`flex items-center gap-2 text-ink ${compact ? "text-sm" : "text-base"}`}>
+        <Icon name={icon} size={compact ? 15 : 17} className="shrink-0 text-ink-soft" />
+        {title ?? `${feature} isn't answering right now`}
+      </p>
+      {stillWorks && <p className="mt-1 text-sm text-ink-soft">{stillWorks}</p>}
+      {(action || onRetry) && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          {action}
+          {onRetry &&
+            (retry.trying ? (
+              <span className="text-ink-faint">Trying again…</span>
+            ) : (
+              <button
+                type="button"
+                onClick={retry.now}
+                className="font-medium text-brand underline-offset-4 hover:underline"
+              >
+                Try again
+              </button>
+            ))}
+        </div>
+      )}
     </section>
   );
 }

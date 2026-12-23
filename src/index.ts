@@ -44,9 +44,13 @@ export type { MasteryState, MasteryValue } from "./components/MasteryBar";
 export {
   DegradedSection,
   DependencyAlert,
+  ServiceDown,
+  useRetryWhileDown,
   DependencyTable,
 } from "./components/DependencyAlert";
 export type { DegradedFeature, DependencyStatus } from "./components/DependencyAlert";
+export { RETRY_DELAYS_MS, startRetry } from "./lib/retry";
+export type { RetryEnv, RetryLoop } from "./lib/retry";
 
 // ── The icon set ──────────────────────────────────────────────────────────
 export { Icon, ICON_NAMES, IS_APPLE, MOD_KEY } from "./components/Icon";
