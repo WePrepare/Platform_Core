@@ -50,6 +50,8 @@ export {
 } from "./components/DependencyAlert";
 export type { DegradedFeature, DependencyStatus } from "./components/DependencyAlert";
 export { RETRY_DELAYS_MS, startRetry } from "./lib/retry";
+export { ConfirmPopover } from "./components/ConfirmPopover";
+export type { ConfirmTrigger } from "./components/ConfirmPopover";
 export type { RetryEnv, RetryLoop } from "./lib/retry";
 
 // ── The icon set ──────────────────────────────────────────────────────────
