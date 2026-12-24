@@ -58,14 +58,15 @@ export function ErrorNote({
   onRetry?: () => void;
   detail?: string;
 }) {
+  // Calm, never red (24 Dec audit, A44): something that failed on our side is not the student's mistake, and red is
+  // kept for their own destructive actions. A trailing status code ("... did not answer (503).") is dropped from
+  // the sentence a person reads; the technical detail below still has everything.
+  const said = message.replace(/\s*\(\d{3}\)(?=\.?$)/, "");
   return (
-    <div
-      role="alert"
-      className="rounded-xl border border-contested-line bg-contested-soft p-4"
-    >
+    <div role="alert" className="rounded-xl border border-line bg-surface p-4">
       <p className="flex items-center gap-2 text-sm font-medium text-ink">
-        <Icon name="alert" size={15} className="text-contested" />
-        {message}
+        <Icon name="alert" size={15} className="shrink-0 text-ink-soft" />
+        {said}
       </p>
       {/* The plain message is what a person reads; the technical detail is one click away, for whoever fixes it (2026-12-10). */}
       {detail && (

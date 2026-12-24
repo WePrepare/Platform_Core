@@ -1,6 +1,6 @@
 {
   "name": "@ai/core",
-  "version": "0.47.1",
+  "version": "0.48.0",
   "description": "Shared frontend foundation for the AI Interviewer platform: provenance components, dependency alerts, api client, design tokens, the interviewer's voice",
   "license": "MIT",
   "type": "module",
@@ -19,7 +19,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings tests/voice.test.ts && node --experimental-strip-types --no-warnings tests/ledger.test.ts && node --experimental-strip-types --no-warnings tests/vad.test.ts && node --experimental-strip-types --no-warnings tests/wav.test.ts && node --experimental-strip-types --no-warnings tests/endpoint.test.ts && node --experimental-strip-types --no-warnings tests/micCheck.test.ts && node --experimental-strip-types --no-warnings tests/silence.test.ts && node --experimental-strip-types --no-warnings tests/caption.test.ts && node --experimental-strip-types --no-warnings tests/face.test.ts && node --experimental-strip-types --no-warnings tests/track.test.ts && node --experimental-strip-types --no-warnings tests/backdrop.test.ts && node --experimental-strip-types --no-warnings tests/format.test.ts && node --experimental-strip-types --no-warnings tests/facesList.test.ts && node --experimental-strip-types --no-warnings tests/serverRetry.test.ts && node --experimental-strip-types --no-warnings tests/presence.test.ts && node --experimental-strip-types --no-warnings tests/sensor.test.ts && node --experimental-strip-types --no-warnings tests/serverFault.test.ts && node --experimental-strip-types --no-warnings tests/sessionLink.test.ts && node --experimental-strip-types --no-warnings tests/headDrawn.test.ts"
+    "test": "node --experimental-strip-types --no-warnings tests/voice.test.ts && node --experimental-strip-types --no-warnings tests/ledger.test.ts && node --experimental-strip-types --no-warnings tests/vad.test.ts && node --experimental-strip-types --no-warnings tests/wav.test.ts && node --experimental-strip-types --no-warnings tests/endpoint.test.ts && node --experimental-strip-types --no-warnings tests/micCheck.test.ts && node --experimental-strip-types --no-warnings tests/silence.test.ts && node --experimental-strip-types --no-warnings tests/caption.test.ts && node --experimental-strip-types --no-warnings tests/face.test.ts && node --experimental-strip-types --no-warnings tests/track.test.ts && node --experimental-strip-types --no-warnings tests/backdrop.test.ts && node --experimental-strip-types --no-warnings tests/format.test.ts && node --experimental-strip-types --no-warnings tests/facesList.test.ts && node --experimental-strip-types --no-warnings tests/serverRetry.test.ts && node --experimental-strip-types --no-warnings tests/presence.test.ts && node --experimental-strip-types --no-warnings tests/sensor.test.ts && node --experimental-strip-types --no-warnings tests/serverFault.test.ts && node --experimental-strip-types --no-warnings tests/sessionLink.test.ts && node --experimental-strip-types --no-warnings tests/headDrawn.test.ts && node --experimental-strip-types --no-warnings tests/retry.test.ts"
   },
   "peerDependencies": {
     "react": ">=19",

@@ -17,7 +17,7 @@
  * prevent, in its own source: a version string that reports a state of the
  * world it is not in. Move all three in the same commit.
  */
-export const CORE_VERSION = "0.47.1";
+export const CORE_VERSION = "0.48.0";
 
 // ── Provenance: the trust contract ────────────────────────────────────────
 export {
@@ -44,9 +44,15 @@ export type { MasteryState, MasteryValue } from "./components/MasteryBar";
 export {
   DegradedSection,
   DependencyAlert,
+  ServiceDown,
+  useRetryWhileDown,
   DependencyTable,
 } from "./components/DependencyAlert";
 export type { DegradedFeature, DependencyStatus } from "./components/DependencyAlert";
+export { RETRY_DELAYS_MS, startRetry } from "./lib/retry";
+export { ConfirmPopover } from "./components/ConfirmPopover";
+export type { ConfirmTrigger } from "./components/ConfirmPopover";
+export type { RetryEnv, RetryLoop } from "./lib/retry";
 
 // ── The icon set ──────────────────────────────────────────────────────────
 export { Icon, ICON_NAMES, IS_APPLE, MOD_KEY } from "./components/Icon";
@@ -92,7 +98,10 @@ export type { Role, Session } from "./lib/session";
 export {
   ANSWER_BAND_LABEL,
   answerBand,
+  count,
+  formatMinutes,
   instant,
+  plural,
   relativeDays,
   reportCount,
   shortDate,

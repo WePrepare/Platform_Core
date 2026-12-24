@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 
 import { detailOf } from "../src/lib/detail.ts";
-import { instant, relativeDays } from "../src/lib/format.ts";
+import { count, formatMinutes, instant, plural, relativeDays } from "../src/lib/format.ts";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -52,6 +52,25 @@ test("a refusal is words, whatever shape FastAPI sent it in", () => {
   assert.equal(detailOf({ detail: { message: "An interview is open." } }, "Conflict"), "An interview is open.");
   assert.equal(detailOf({ error: { code: "x" } }, "Bad Request"), "Bad Request");
   assert.equal(detailOf(null, "Bad Gateway"), "Bad Gateway");
+});
+
+// 24 Dec audit, A07: words and numbers.
+test("a count says its noun right", () => {
+  assert.equal(count(1, "topic"), "1 topic");
+  assert.equal(count(3, "topic"), "3 topics");
+  assert.equal(count(0, "interview"), "0 interviews");
+  assert.equal(count(1, "competency", "competencies"), "1 competency");
+  assert.equal(count(2, "competency", "competencies"), "2 competencies");
+  assert.equal(plural(1, "interview"), "interview");
+});
+
+test("a length is whole minutes, unpadded, exact when it isn't whole", () => {
+  assert.equal(formatMinutes(2), "2 min");
+  assert.equal(formatMinutes(12), "12 min");
+  assert.equal(formatMinutes(1.5), "1 min 30 s");
+  assert.equal(formatMinutes(0.5), "30 s");
+  assert.equal(formatMinutes(0), "0 min");
+  assert.ok(!/^0\d/.test(formatMinutes(2)));
 });
 
 console.log(`\n${passed} passed`);
