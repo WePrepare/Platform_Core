@@ -17,7 +17,7 @@
  * prevent, in its own source: a version string that reports a state of the
  * world it is not in. Move all three in the same commit.
  */
-export const CORE_VERSION = "0.48.0";
+export const CORE_VERSION = "0.49.0";
 
 // ── Provenance: the trust contract ────────────────────────────────────────
 export {

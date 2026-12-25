@@ -3,7 +3,9 @@
 `make_engine` is the one place that decides how a module connects, so nineteen
 repos do not each re-derive WAL, timeouts and pool sizes (and disagree).
 
-* SQLite (local dev, tests): WAL, a 30 s busy timeout, foreign keys on.
+* SQLite: WAL, a 30 s busy timeout, foreign keys on, and no limit on connections
+  (`ai_core.capacity`). SQLAlchemy's own limit is 15: sixteen students waiting for a model at
+  once made the next request wait 30 s and fail (25 Dec 2026).
 * PostgreSQL (anything real): a small pool, pre-ping and recycling, so a restarted
   database or an idle-killed connection does not become a 500.
 * A module may name its own database: `M06_DATABASE_URL` beats `DATABASE_URL`.
@@ -18,6 +20,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
+from ai_core import capacity
 from ai_core.config import settings
 
 SQLITE_BUSY_TIMEOUT_MS = 30_000
@@ -50,8 +53,13 @@ def make_engine(url: str | None = None, *, module: str = "") -> Engine:
     resolved = resolve_url(url, module=module)
     echo = settings.echo_sql
     if resolved.startswith("sqlite"):
-        engine = create_engine(resolved, echo=echo, connect_args={"check_same_thread": False})
         file_backed = _is_sqlite_file(resolved)
+        engine = create_engine(
+            resolved,
+            echo=echo,
+            connect_args={"check_same_thread": False},
+            **(capacity.sqlite_pool() if file_backed else {}),
+        )
 
         @event.listens_for(engine, "connect")
         def _sqlite_pragmas(dbapi_connection, _record) -> None:  # noqa: ANN001
