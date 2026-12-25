@@ -193,6 +193,7 @@ export {
   kindOf,
   parseVoiceId,
   pickVoice,
+  browserRate,
   rateFor,
   score as voiceScore,
   speakable,

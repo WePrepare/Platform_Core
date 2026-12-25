@@ -122,6 +122,15 @@ export function rateFor(manner: string): number {
   return RATE[manner] ?? 1;
 }
 
+/**
+ * The rate for the browser's own voices, which speak faster than a person asking a question: the neural ones
+ * a little, the older ones built into the system a good deal (25 Dec, a listener on the live site).
+ */
+export function browserRate(manner: string, voice: VoiceLike | null): number {
+  const neural = voice !== null && /\b(natural|neural|google)\b/i.test(voice.name);
+  return Math.round(rateFor(manner) * (neural ? 0.95 : 0.88) * 100) / 100;
+}
+
 /** Things a voice would read wrongly, said the way an interviewer says them.
  *  M11's lexicon (EC-11.11) will own this; these are the ones that come up. */
 const SAY: [RegExp, string][] = [
