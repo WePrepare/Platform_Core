@@ -90,7 +90,7 @@ import {
   parseVoiceId,
   partRanges,
   pickVoice,
-  rateFor,
+  browserRate,
   sentencesOf,
   type PartRange,
   type Sentence,
@@ -253,6 +253,9 @@ type Ready = Sentence & { voice: SpeechSynthesisVoice | null; lang: string; rate
 /** §6.5: a contested barge-in yields after this long. */
 const CONTEST_MS = 1_500;
 
+/** The browser's voices end a sentence dead: a little more air than M11's own voices need. */
+const BROWSER_BREATH_S = 0.12;
+
 /** A stopped line whose browser never reports the stop is closed anyway. */
 const STOP_UNREPORTED_AFTER_MS = 1_000;
 
@@ -306,6 +309,9 @@ export function useInterviewerVoice(
   const generation = useRef(0);
   /** Utterances queued and not yet finished, across lines. */
   const outstanding = useRef(0);
+  /** The browser's sentences not said yet, and whether one is being said or followed by its pause. */
+  const browserQueue = useRef<{ personaId: string | null; say: () => void }[]>([]);
+  const browserBusy = useRef(false);
   // When the latest word began, and whether this voice reports words at all;
   // the face reads these every frame (see `mouth`), so no React state changes
   // per word.
@@ -401,6 +407,8 @@ export function useInterviewerVoice(
       }
       generation.current += 1;
       outstanding.current = 0;
+      browserQueue.current = [];
+      browserBusy.current = false;
       synth?.cancel();
       setSpeakingKey(null);
       setSpeakingPart(null);
@@ -408,28 +416,53 @@ export function useInterviewerVoice(
     [close],
   );
 
-  /** A line in the browser's own voice, a sentence per utterance, each in
-   *  the voice its speaker's `voice_id` picks. */
+  /** The browser's next sentence, if the last one has finished. */
+  const sayNext = useCallback(() => {
+    const next = browserQueue.current.shift();
+    browserBusy.current = next !== undefined;
+    next?.say();
+  }, []);
+
+  /**
+   * A line in the browser's own voice, a sentence per utterance, each in the voice its speaker's `voice_id`
+   * picks. One at a time, with the pause a person would leave after each (`pauseBetween`, as M11's voices
+   * have): queued in the browser they ran on without a breath, and one interviewer spoke on the heels of
+   * another (a listener on the live site, 25 Dec: "very rushed"). The line is one line throughout: between its
+   * sentences the interviewer is still speaking, so the room doesn't open the microphone in a pause.
+   */
   const playInBrowser = useCallback(
-    function playGroup(line: OpenLine, all: Ready[], allOffsets: number[], gen: number, key: string) {
+    (line: OpenLine, chunks: Ready[], offsets: number[], gen: number, key: string) => {
       if (!synth) return;
-      // A pause inside the line (FR-11.12): say up to it, wait, say the rest.
-      const cut = all.findIndex((chunk, i) => chunk.pauseAfterMs > 0 && i < all.length - 1);
-      const chunks = cut < 0 ? all : all.slice(0, cut + 1);
-      const offsets = cut < 0 ? allOffsets : allOffsets.slice(0, cut + 1);
-      const lastGroup = cut < 0;
+      let wordsReported = false;
       chunks.forEach((chunk, index) => {
         const utterance = new SpeechSynthesisUtterance(chunk.text);
         if (chunk.voice) utterance.voice = chunk.voice;
         utterance.lang = chunk.lang;
         utterance.rate = chunk.rate;
+        let over = false;
+        let watchdog = 0;
         const finished = () => {
-          if (gen !== generation.current) return;
+          window.clearTimeout(watchdog);
+          if (over || gen !== generation.current) return;
+          over = true;
           outstanding.current = Math.max(0, outstanding.current - 1);
           if (outstanding.current === 0) {
+            browserBusy.current = false;
             setSpeakingKey(null);
             setSpeakingPart(null);
+            return;
           }
+          // Silent until the next sentence: the mouth rests.
+          activity.current = { wordAt: 0, reportsWords: true };
+          const next = browserQueue.current[0];
+          const pause = pauseBetween(chunk.text, {
+            sameSpeaker: !next || next.personaId === (chunk.personaId ?? null),
+            manner: parseVoiceId(chunk.voiceId).manner,
+            pauseAfterMs: chunk.pauseAfterMs,
+          });
+          window.setTimeout(() => {
+            if (gen === generation.current) sayNext();
+          }, (pause + BROWSER_BREATH_S) * 1000);
         };
         // The ledger's half of each event runs before the generation check:
         // a line cut short is still a line, and its stop is what is measured.
@@ -437,16 +470,10 @@ export function useInterviewerVoice(
           if (line.stop_requested_at !== null) {
             line.stopped_at ??= nowMs();
             close(line);
-          } else if (index === chunks.length - 1 && lastGroup) {
+          } else if (index === chunks.length - 1) {
             line.ended_at = nowMs();
             line.heard_chars = line.line_chars;
             close(line);
-          } else if (index === chunks.length - 1) {
-            window.setTimeout(() => {
-              if (gen === generation.current) {
-                playGroup(line, all.slice(cut + 1), allOffsets.slice(cut + 1), gen, key);
-              }
-            }, chunk.pauseAfterMs);
           }
         };
         utterance.onstart = () => {
@@ -456,7 +483,7 @@ export function useInterviewerVoice(
             line.timer = null;
           }
           if (gen !== generation.current) return;
-          if (index === 0) activity.current = { wordAt: 0, reportsWords: false };
+          activity.current = { wordAt: performance.now(), reportsWords: wordsReported };
           setBlocked(false);
           setSpeakingKey(key);
           setSpeakingPart(chunk.partId);
@@ -467,6 +494,7 @@ export function useInterviewerVoice(
             line.heard_chars = heardThrough(offsets[index] ?? 0, event.charIndex, event.charLength);
           }
           if (gen !== generation.current) return;
+          wordsReported = true;
           activity.current = { wordAt: performance.now(), reportsWords: true };
         };
         utterance.onend = () => {
@@ -488,10 +516,27 @@ export function useInterviewerVoice(
           finished();
         };
         outstanding.current += 1;
-        synth.speak(utterance);
+        browserQueue.current.push({
+          personaId: chunk.personaId ?? null,
+          say: () => {
+            synth.speak(utterance);
+            // A browser that loses an utterance never says so. The next sentence waits for this one, so an
+            // utterance long overdue, with the browser silent, counts as over.
+            const check = () => {
+              if (over || gen !== generation.current) return;
+              if (synth.speaking || synth.pending) watchdog = window.setTimeout(check, 2_000);
+              else {
+                ended();
+                finished();
+              }
+            };
+            watchdog = window.setTimeout(check, 5_000 + chunk.text.length * 150);
+          },
+        });
       });
+      if (!browserBusy.current) sayNext();
     },
-    [close],
+    [close, sayNext],
   );
 
   /** A clip on the track began to sound: the line's first audio, and whose
@@ -725,7 +770,7 @@ export function useInterviewerVoice(
         if (!choice) {
           const wanted = parseVoiceId(sentence.voiceId);
           const found = pickVoice(voices, wanted);
-          choice = { voice: found, lang: found?.lang ?? wanted.locale, rate: rateFor(wanted.manner) };
+          choice = { voice: found, lang: found?.lang ?? wanted.locale, rate: browserRate(wanted.manner, found) };
           picked.set(id, choice);
         }
         return { ...sentence, ...choice };
@@ -813,7 +858,7 @@ export function useInterviewerVoice(
   /** Whether the interviewer can be heard right now — the listener raises
    *  its bar while they can (Trap 5). Cheap enough to read every frame. */
   const isSpeaking = useCallback(
-    () => (player.current?.busy() ?? false) || aside.current !== null || (synth?.speaking ?? false),
+    () => (player.current?.busy() ?? false) || aside.current !== null || browserBusy.current || (synth?.speaking ?? false),
     [],
   );
 

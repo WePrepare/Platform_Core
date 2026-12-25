@@ -14,6 +14,7 @@ import {
   pickVoice,
   cutAt,
   partRanges,
+  browserRate,
   rateFor,
   sentencesOf,
   speakable,
@@ -93,6 +94,15 @@ test("manner is pace: brisk is quicker than measured, and unknown is normal", ()
   assert.ok(rateFor("brisk") > rateFor("neutral"));
   assert.ok(rateFor("measured") < rateFor("neutral"));
   assert.equal(rateFor("operatic"), 1);
+});
+
+test("a browser voice is slowed, an old system voice most, and manner still shows", () => {
+  const neerja = v("Microsoft Neerja Online (Natural) - English (India)", "en-IN");
+  const ravi = v("Microsoft Ravi - English (India)", "en-IN");
+  assert.ok(browserRate("neutral", neerja) < 1);
+  assert.ok(browserRate("neutral", ravi) < browserRate("neutral", neerja));
+  assert.ok(browserRate("brisk", ravi) > browserRate("measured", ravi));
+  assert.ok(browserRate("measured", ravi) > 0.75);
 });
 
 test("code and links are on screen, not read out", () => {
