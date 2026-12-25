@@ -99,6 +99,7 @@ import {
 import { jawOnly, weightsAt, type Expression, type FaceFrames } from "./face";
 import { SpeechPlayer, type Scheduled } from "./player";
 import { retryOnce } from "./serverRetry";
+import { BEAT_S, beatsAt, lipsFor, mouthAt, type Lips } from "./lips";
 import { Rate, endsSentence, holdFor, pauseBetween, sentenceEnd, trimBounds } from "./track";
 import {
   dropOnServer,
@@ -312,6 +313,8 @@ export function useInterviewerVoice(
   /** The browser's sentences not said yet, and whether one is being said or followed by its pause. */
   const browserQueue = useRef<{ personaId: string | null; say: () => void }[]>([]);
   const browserBusy = useRef(false);
+  /** The browser's sentence being said, as mouth shapes, and where in it the voice last reported being. */
+  const mouthing = useRef<{ lips: Lips; from: number; until: number; at: number; beat: number } | null>(null);
   // When the latest word began, and whether this voice reports words at all;
   // the face reads these every frame (see `mouth`), so no React state changes
   // per word.
@@ -409,6 +412,7 @@ export function useInterviewerVoice(
       outstanding.current = 0;
       browserQueue.current = [];
       browserBusy.current = false;
+      mouthing.current = null;
       synth?.cancel();
       setSpeakingKey(null);
       setSpeakingPart(null);
@@ -434,11 +438,13 @@ export function useInterviewerVoice(
     (line: OpenLine, chunks: Ready[], offsets: number[], gen: number, key: string) => {
       if (!synth) return;
       let wordsReported = false;
+      let beat = BEAT_S / (chunks[0]?.rate ?? 1);
       chunks.forEach((chunk, index) => {
         const utterance = new SpeechSynthesisUtterance(chunk.text);
         if (chunk.voice) utterance.voice = chunk.voice;
         utterance.lang = chunk.lang;
         utterance.rate = chunk.rate;
+        const lips = lipsFor(chunk.text);
         let over = false;
         let watchdog = 0;
         const finished = () => {
@@ -448,12 +454,14 @@ export function useInterviewerVoice(
           outstanding.current = Math.max(0, outstanding.current - 1);
           if (outstanding.current === 0) {
             browserBusy.current = false;
+            mouthing.current = null;
             setSpeakingKey(null);
             setSpeakingPart(null);
             return;
           }
           // Silent until the next sentence: the mouth rests.
           activity.current = { wordAt: 0, reportsWords: true };
+          mouthing.current = null;
           const next = browserQueue.current[0];
           const pause = pauseBetween(chunk.text, {
             sameSpeaker: !next || next.personaId === (chunk.personaId ?? null),
@@ -484,6 +492,7 @@ export function useInterviewerVoice(
           }
           if (gen !== generation.current) return;
           activity.current = { wordAt: performance.now(), reportsWords: wordsReported };
+          mouthing.current = { lips, from: 0, until: wordsReported ? beatsAt(lips, 0).until : lips.beats, at: performance.now(), beat };
           setBlocked(false);
           setSpeakingKey(key);
           setSpeakingPart(chunk.partId);
@@ -495,6 +504,14 @@ export function useInterviewerVoice(
           }
           if (gen !== generation.current) return;
           wordsReported = true;
+          // This voice's own pace, from the time its last word took.
+          const word = beatsAt(lips, event.charIndex);
+          const was = mouthing.current;
+          if (was?.lips === lips && word.from > was.from) {
+            const took = (performance.now() - was.at) / 1000 / (word.from - was.from);
+            beat = Math.min(0.16, Math.max(0.045, beat + (took - beat) * 0.3));
+          }
+          mouthing.current = { lips, ...word, at: performance.now(), beat };
           activity.current = { wordAt: performance.now(), reportsWords: true };
         };
         utterance.onend = () => {
@@ -1036,6 +1053,11 @@ export function useInterviewerVoice(
       if (heard) {
         const face = heard.clip.meta.face;
         return face ? weightsAt(face, heard.position) : jawOnly(mouth(now));
+      }
+      // The browser's own voice: no audio to sync to, so the lips follow the words it reports (lips.ts).
+      const said = mouthing.current;
+      if (outstanding.current > 0 && said) {
+        return mouthAt(said.lips, Math.min(said.until, said.from + (now - said.at) / 1000 / said.beat));
       }
       if (outstanding.current > 0) return jawOnly(mouth(now));
       return null;
