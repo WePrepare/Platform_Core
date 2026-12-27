@@ -111,4 +111,47 @@ test("speech ends after the release, dated from its first quiet frame", () => {
   assert.ok(talk.state.floorDb < -55, String(talk.state.floorDb));
 });
 
+// ── 27 Dec 2026: "still speaking", for ever ─────────────────────────────
+
+/** A real room, as a laptop's mic measured it: around -60, wandering ±7 dB. */
+const room = (level: number) => (i: number) => level + 5 * Math.sin(i * 0.9) + 2 * Math.sin(i * 0.23);
+/** Talk with the gaps talk has: half a second of words, then 120 ms near the room. */
+const talking = (level: number) => (i: number) => (i % 31 > 24 ? -57 : level + 6 * Math.sin(i * 1.3));
+
+test("a floor saved in a silent moment does not make the room speech", () => {
+  // The mic check saved -80; the next interview started from it.
+  const quiet = run(initialVad(-80), 0, 500, room(-60));
+  assert.deepEqual(quiet.events, []);
+  const talk = run(quiet.state, quiet.end, 150, talking(-20));
+  const after = run(talk.state, talk.end, 60, room(-60));
+  assert.deepEqual([...talk.events, ...after.events].map((e) => e.kind), ["start", "end"]);
+});
+
+test("silence from a suppressed microphone does not drag the floor under the room", () => {
+  const silent = run(initialVad(), 0, 150, steady(-100));
+  assert.equal(silent.state.floorDb, DEFAULT_VAD.minFloorDb);
+  assert.deepEqual(run(silent.state, silent.end, 500, room(-60)).events, []);
+});
+
+test("a noise that starts and wanders is given up within seconds, not heard for ever", () => {
+  const before = run(initialVad(), 0, 100, steady(-62));
+  // A hostel corridor: 20 dB up, and never flat enough for the fan rule.
+  const noise = run(before.state, before.end, 400, room(-40));
+  assert.equal(noise.state.speaking, false, "not still speaking");
+  assert.ok(noise.state.floorDb > -52, `the floor rose to it: ${noise.state.floorDb}`);
+  // Someone talking over it is heard, and heard to finish.
+  const talk = run(noise.state, noise.end, 100, (i) => (i % 31 > 24 ? -38 : -14 + 6 * Math.sin(i * 1.3)));
+  const after = run(talk.state, talk.end, 80, room(-40));
+  assert.deepEqual([...talk.events, ...after.events].map((e) => e.kind), ["start", "end"]);
+});
+
+test("a long answer is one answer: talking for a minute never raises the bar over the talker", () => {
+  const before = run(initialVad(), 0, 100, room(-60));
+  const talk = run(before.state, before.end, 3000, talking(-24));
+  assert.deepEqual(talk.events.map((e) => e.kind), ["start"]);
+  // Even with no gap at all, the bar stays under the voice.
+  const solid = run(before.state, before.end, 1000, (i) => -24 + 14 * Math.sin(i * 0.31));
+  assert.deepEqual(solid.events.map((e) => e.kind), ["start"]);
+});
+
 console.log(`\n${passed} passed`);

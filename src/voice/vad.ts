@@ -23,6 +23,9 @@
  * - **Speech moves.** Syllables rise and fall several times a second; a fan
  *   switching on, a hum or a steady hiss does not. Energy that is loud but
  *   flat over the sustain window is noise — the floor learns it instead.
+ * - **Speech has gaps** (27 Dec 2026). People drop to near the room's own level
+ *   between words, every second or two. Seconds on end without one frame under
+ *   the bar mean the floor is wrong, not that somebody is still talking.
  *
  * Silero (a learned VAD) is better at telling speech from noise and is the
  * spec's choice for endpointing (day 5, with Smart Turn). For STOPPING the
@@ -44,7 +47,12 @@ export interface VadConfig {
   /** Loudness must vary at least this much (standard deviation, dB) over the
    *  sustain window to be speech rather than steady noise. */
   minSwingDb: number;
-  /** The floor never goes below or above these. */
+  /** This long without one frame under the bar, and the floor is learned again. */
+  relearnMs: number;
+  /** The floor never goes below or above these. The lower one is what a quiet room
+   *  measures with someone in it: noise suppression can push a silent moment to -80
+   *  or less, and a bar 12 dB over THAT is under any room's noise, so the detector
+   *  heard "speech" that never ended (27 Dec 2026, on a real laptop). */
   minFloorDb: number;
   maxFloorDb: number;
 }
@@ -56,7 +64,8 @@ export const DEFAULT_VAD: VadConfig = {
   releaseMs: 700,
   duckDb: 6,
   minSwingDb: 2,
-  minFloorDb: -80,
+  relearnMs: 3000,
+  minFloorDb: -65,
   maxFloorDb: -30,
 };
 
@@ -72,6 +81,9 @@ export interface VadState {
   belowSince: number | null;
   /** The levels of the current run above the bar, for the swing check. */
   run: number[];
+  /** When a frame was last under the bar, and every level since. */
+  overSince: number | null;
+  over: number[];
 }
 
 export type VadEvent =
@@ -91,7 +103,21 @@ export interface Frame {
 }
 
 export function initialVad(floorDb = -60): VadState {
-  return { floorDb, speaking: false, aboveSince: null, lastAbove: null, belowSince: null, run: [] };
+  return {
+    // A floor saved by an earlier visit is held to the same limits.
+    floorDb: clampFloor(floorDb, DEFAULT_VAD),
+    speaking: false,
+    aboveSince: null,
+    lastAbove: null,
+    belowSince: null,
+    run: [],
+    overSince: null,
+    over: [],
+  };
+}
+
+function clampFloor(db: number, config: VadConfig): number {
+  return Math.min(config.maxFloorDb, Math.max(config.minFloorDb, db));
 }
 
 /** A frame's level in dBFS: 0 is full scale, silence is about -90. */
@@ -111,8 +137,7 @@ function swing(levels: readonly number[]): number {
 function follow(floor: number, db: number, config: VadConfig): number {
   // Down fast (the room got quieter, or the first frames were loud), up slow.
   const weight = db < floor ? 0.3 : 0.02;
-  const next = floor + weight * (db - floor);
-  return Math.min(config.maxFloorDb, Math.max(config.minFloorDb, next));
+  return clampFloor(floor + weight * (db - floor), config);
 }
 
 /** The bar a frame must clear to be speech. */
@@ -130,6 +155,16 @@ export function stepVad(
   const above = frame.db > barOf(s, frame.playing, config);
 
   if (above) {
+    s.overSince ??= frame.at;
+    s.over = [...s.over, frame.db];
+    if (frame.at - s.overSince >= config.relearnMs) {
+      // The quietest tenth of what was heard is the room: a talker's gaps, or
+      // the noise itself. It only ever raises the floor.
+      const levels = [...s.over].sort((a, b) => a - b);
+      s.floorDb = clampFloor(Math.max(s.floorDb, levels[Math.floor(levels.length / 10)]!), config);
+      s.overSince = null;
+      s.over = [];
+    }
     if (s.aboveSince === null || (s.lastAbove !== null && frame.at - s.lastAbove > config.gapMs)) {
       s.aboveSince = frame.at;
       s.run = [];
@@ -152,6 +187,8 @@ export function stepVad(
   }
 
   // Below the bar.
+  s.overSince = null;
+  s.over = [];
   if (!s.speaking) {
     s.floorDb = follow(s.floorDb, frame.db, config);
     if (s.lastAbove !== null && frame.at - s.lastAbove > config.gapMs) {
